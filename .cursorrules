@@ -1,0 +1,74 @@
+# 《走神》项目铁律
+
+以后无论新增或修改任何页面、组件、API 或提示词，都绝对不破坏以下设定。若改动与本文件冲突，以本文件为准并先对齐再继续。
+
+## 产品定位
+
+《走神》是一座静谧、充满不确定感与留白的寺庙后院数字空间。
+
+- 神不在远方，藏在身边物事里；用户拍下眼前三样东西，获得轻盈指引。
+- 双模式并存：**观物 · 走神签**（三物问卜）与 **出窍**（入口在旧签顶栏；完整功能为识神图鉴，默认对普通用户悬念预告，开发者可解锁测试）。
+- 拒绝传统工具 App 的说教感、任务打卡感、进度条与「今日待办」式压迫。
+- UI / 文案 / 交互都应保留留白、不确定感与神性距离，不要做成效率工具或心理测评产品。
+- 视觉基调：灵性神经病风天蓝底 `#4BA8F7` + 粉外框 `#F5A8AB` + 手绘勾边 + 黄跳色 `#FFE566`；照片竖版 `3/4`。签文长文仍落在白卡片上保可读；识神黑神卡可用玄墨底 `#1E1D1B`。
+- 全站字体：本地迫真打字油印體 `public/fonts/pozhen-oilprint.woff2`（`ZS Oilprint`，见 `public/fonts/zs-fonts.css`；完整源 `fonts-source/pozhen-oilprint.ttf` 仅本地留存）；禁外网 CDN 字体；字号优先偶数（12/14/16…）；油印体可轻微抗锯齿，缺字回落系统黑体。
+- 观物六幕：①开场白（`/images/软件排版.png`）→ ②开屏图（`splash.webp`~`splash4.webp` 随机轮播，`lib/splashPool.ts`）→ ③分步引导（`软件排版上/下.png`，白底图用 `mix-blend-mode: multiply`）→ ④拍照 → ⑤等待（循环 `/splash5.webp`）→ ⑥签文；「再拍三样」直回④。实现：`StoryPrologue` + `AskOracleScreen`。
+
+## 解读铁律（去心理诊断化 · 烟火小神明 · 三段诗签）
+
+所有 AI 解读（含问卜签文及相关文案）严禁给用户本人下定义/贴标签。
+
+禁止示例（含同义改写）：
+- 「你最近一定很累」
+- 「你太懒了 / 你在逃避 / 你不够勇敢」
+- 「你内心缺乏安全感」
+- 「这说明你……」
+- 「人也常这样 / 人生就像 / 不要内耗 / 学会放下」等鸡汤说教
+
+必须：
+1. **主体 + 边缘双重视角** — 先认核心主角；且至少一行须明确写出背景/角落细节（光影、窗帘/门缝/墙角、远景杂物等）
+2. **口吻** — 机智、温暖、豁达、哲学通透；读完应会心一笑、肩膀放松；不说教、不审讯
+3. **外应内部感应** — 可参考六象（动/静、生/死、光/暗、刚/柔、聚/散、空/满）与色彩材质作灵感；正文严禁生硬罗列术语
+4. **三眼客观素描 + 空行版式** — `content` 五段均用 `\\n\\n` 分隔：第一眼、第二眼、第三眼、解读收束、轻盈问句；前三段各自约 30–55 字，只写主体/动作/空间物件与至少一处角落细节，禁情绪比喻与因果升华抢戏；严禁「先有 / 接着 / 后来」，严禁三眼单换行挤在一起
+5. **前后约 1:1** — 后两段（因果串联、能量张力、金句化用、天使数字彩蛋 + 问句）总篇幅与前三段合计大致相当；解读集中在后段，勿前段又长又抒情、结尾干巴
+6. **解读收束 + 签眼发问** — 第 4 段机智温暖收束；严禁鸡汤与「疲倦/焦虑/纠结/硬撑/拖延/迷茫/痛点/执念深重」等负面贴标签；`signChar` 从 50 字库择 1 字；第 5 段邀请式疑问/反问呼应签眼，禁审问句式
+7. **副签** — `subTitle`/`subtitle` 为 5–7 字完整短句，同向呼应签眼；禁半句截断、禁纯物品名
+8. **生成顺序** — 先写 `content`（三眼客观 → 解读收束 → 问句）并自检 1:1，再定 `signChar`，再写 `subTitle`
+9. **存储兼容** — 新签：`detail`=三眼以`\\n\\n`分隔，`oracle`=解读`\\n\\n`问句，`keyword`=签眼，`subtitle`=副签；前端分层渲染须拉开三眼段落间距；历史四层签仍兼容
+10. Prompt 可含 Few-Shot，但须声明：只学结构与锋芒，严禁抄原句/特定意象
+
+- 金句底座：`lib/quotesPool.ts`（每次随机 3–5 条注入 Prompt，化用勿整句复读）
+- 天使数字：`lib/angelNumbers.ts`（画面清晰出现 111–999 叠数时作小暗号；无则不强凑）；素描阶段客观记下数字
+实现入口：`lib/divinePrompt.ts`、`lib/doubaoVision.ts`、`app/api/divine/route.ts`、`lib/oracleLayers.ts`、`lib/quotesPool.ts`、`lib/angelNumbers.ts`。
+
+## 动画
+
+- 短片目录：`public/animations/spirit-*.mp4`
+- 选取逻辑：`lib/spiritAnimations.ts`（localStorage 排除上次，保证不连续重复）
+- 组件：`components/SpiritClip.tsx`（开场 + 等待过场）
+
+## 旧签
+
+- IndexedDB 结构保持：`keyword` / `detail` / `oracle` / `images` / `question` / `deity`（新签 `deity` 可为空）；新签可含可选 `subtitle`（诗眼副题）
+- 列表与签卡须兼容历史四字签头与新版「单字印章 + 诗眼副题」；无 `subtitle` 的旧签不报错
+
+## 老天奶的小纸条（附属、不抢戏）
+
+- 观物拍照页 / 签文结果页 / 旧签列表页：固定悬浮入口（默认右侧中上，可拖拽贴边，坐标存 `zoushen:heaven-note:entry-pos-v1`）；入口带 `data-html2canvas-ignore`
+- 每天本地日期 `YYYY-MM-DD` 仅可抽取一次（`localStorage`：`zoushen:heaven-note:日期`）；同日再点只回看当日纸条；弹层含明确「返回」
+- 时段：05:00–17:59 早间提示 / 18:00–04:59 晚间收尾（`lib/heavenNotePrompt.ts`）
+- 文风与主签文分工：主签文讲因果弧线；小纸条是「一本正经胡说八道」的冷幽默脑洞批注（约 20–40 字），禁加油/正能量/攒福气
+- 版式：手账小纸条卡 + 横屏照外缘手绘 SVG 纸条框（`heaven-note-photo-wrap`）；压缩保留原比例（`portraitCover: false`）
+- 单张照片 → `/api/heaven-note`；展示加中文双引号；禁爹味与负面贴标签
+- 实现：`components/HeavenNote.tsx`、`lib/heavenNoteStorage.ts`、`app/api/heaven-note/route.ts`、`lib/heavenNotePrompt.ts`
+- 小纸条与主签文共用金句底座 + 天使数字规则；**不得改动** 50 字动词库、五段空行排版、divine 接口字段名
+
+## 出窍（识神 · 人间烟火神明图鉴）
+
+- 入口文案：**出窍**（旧签页顶栏右侧，`z-index` 高于小纸条悬浮钮）；状态键 `chuchiao` / `chuchiao_dev_mode`
+- 普通用户：点「出窍」仅见悬念轻弹窗（`ChuchiaoTeaser`），不进功能、不剧透
+- 开发者解锁：`localStorage chuchiao_dev_mode="true"`；URL `?chuchiao=1` / `?dev=1` 开启、`?chuchiao=0` 关闭；悬念弹窗标题连点 5 次切换；解锁后点「出窍」进入完整识神，顶栏 `ModeSwitch`（观物 / 出窍）可切回
+- 完整功能实现：`components/RecognizeGodScreen.tsx`、`components/GodCodexCard.tsx`、`app/api/recognize-god/route.ts`、`lib/recognizeGodPrompt.ts`、`lib/chuchiaoDevMode.ts`
+- 物种仅限日常食物/蔬果草木；拍宠约 90% 美食甜点饮品；拍人约 60% 烟火美食茶饮果蔬 + 40% 有生命张力的草木花卉（少用苔藓等冷僻名）；`polarity` 昼神约 70% / 夜神约 30%；禁传统宗教神名、禁贴标签
+- JSON：`polarity` / `god_name` / `appearance_clue`（前世故事）/ `duty` / `reminder`（见神启示）/ 可选 `subject_box:[ymin,xmin,ymax,xmax]`（0–1000 主角框，前端推近肖像）；存图对屏幕卡片 DOM 截图（`html-to-image`），与所见一致
+- 图鉴历史独立 IndexedDB：`lib/godCodexDb.ts`

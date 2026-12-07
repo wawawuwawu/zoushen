@@ -1,0 +1,31 @@
+{
+  "name": "zoushen",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "html-to-image": "^1.11.13",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "undici": "^8.13.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "cloudflared": "^0.7.3",
+    "localtunnel": "^2.0.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vercel": "^48.12.1"
+  },
+  "allowScripts": {
+    "cloudflared@0.7.3": true
+  }
+}
