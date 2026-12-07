@@ -84,6 +84,10 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
   const guideFlowStartedRef = useRef(false);
   const birdsFadeRafRef = useRef<number | null>(null);
   const [splashIn, setSplashIn] = useState(false);
+  /** 字幕图就绪后隐藏文字兜底，避免叠字 */
+  const [act1ImgOk, setAct1ImgOk] = useState(false);
+  const [act3TopOk, setAct3TopOk] = useState(false);
+  const [act3BottomOk, setAct3BottomOk] = useState(false);
   /** 本次序章抽中的开屏图（splash1–4，尽量不连重） */
   const [splashSrc, setSplashSrc] = useState<string>(SPLASH_SRC);
 
@@ -383,18 +387,20 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
             onPointerDown={goOpeningToSplash}
             onClick={goOpeningToSplash}
           >
-            <p
-              aria-hidden={true}
-              className={[
-                "pointer-events-none absolute inset-0 z-[1] m-0 flex items-center justify-center px-8 text-center text-[22px] leading-[1.9] tracking-[0.14em] text-white",
-                act1Breathe && act === "opening" ? "zs-act1-breathe" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              style={{ textShadow: "0 1px 0 rgba(30,58,95,0.22)" }}
-            >
-              {ACT1_FALLBACK}
-            </p>
+            {!act1ImgOk ? (
+              <p
+                aria-hidden={true}
+                className={[
+                  "pointer-events-none absolute inset-0 z-[1] m-0 flex items-center justify-center px-8 text-center text-[22px] leading-[1.9] tracking-[0.14em] text-white",
+                  act1Breathe && act === "opening" ? "zs-act1-breathe" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={{ textShadow: "0 1px 0 rgba(30,58,95,0.22)" }}
+              >
+                {ACT1_FALLBACK}
+              </p>
+            ) : null}
             <img
               src={ACT1_SRC}
               alt=""
@@ -406,8 +412,10 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
                 .join(" ")}
               decoding="async"
               draggable={false}
+              onLoad={() => setAct1ImgOk(true)}
               onError={(e) => {
                 // 图挂了留下方白字兜底；停呼吸避免空闪
+                setAct1ImgOk(false);
                 setAct1Breathe(false);
                 (e.currentTarget as HTMLImageElement).style.opacity = "0";
               }}
@@ -510,26 +518,30 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
             onClick={goGuideToGone}
           >
             <div className="relative h-full w-full">
-              <p
-                aria-hidden={true}
-                className="pointer-events-none absolute inset-x-0 top-[26%] z-[1] m-0 whitespace-pre-line px-8 text-center text-[20px] leading-[1.9] tracking-[0.12em] text-white transition-opacity duration-700"
-                style={{
-                  opacity: guidePart1 ? 1 : 0,
-                  textShadow: "0 1px 0 rgba(30,58,95,0.22)",
-                }}
-              >
-                {ACT3_TOP_FALLBACK}
-              </p>
-              <p
-                aria-hidden={true}
-                className="pointer-events-none absolute inset-x-0 top-[48%] z-[1] m-0 whitespace-pre-line px-8 text-center text-[18px] leading-[1.9] tracking-[0.12em] text-white/92 transition-opacity duration-700"
-                style={{
-                  opacity: guidePart2 ? 1 : 0,
-                  textShadow: "0 1px 0 rgba(30,58,95,0.22)",
-                }}
-              >
-                {ACT3_BOTTOM_FALLBACK}
-              </p>
+              {!act3TopOk ? (
+                <p
+                  aria-hidden={true}
+                  className="pointer-events-none absolute inset-x-0 top-[26%] z-[1] m-0 whitespace-pre-line px-8 text-center text-[20px] leading-[1.9] tracking-[0.12em] text-white transition-opacity duration-700"
+                  style={{
+                    opacity: guidePart1 ? 1 : 0,
+                    textShadow: "0 1px 0 rgba(30,58,95,0.22)",
+                  }}
+                >
+                  {ACT3_TOP_FALLBACK}
+                </p>
+              ) : null}
+              {!act3BottomOk ? (
+                <p
+                  aria-hidden={true}
+                  className="pointer-events-none absolute inset-x-0 top-[48%] z-[1] m-0 whitespace-pre-line px-8 text-center text-[18px] leading-[1.9] tracking-[0.12em] text-white/92 transition-opacity duration-700"
+                  style={{
+                    opacity: guidePart2 ? 1 : 0,
+                    textShadow: "0 1px 0 rgba(30,58,95,0.22)",
+                  }}
+                >
+                  {ACT3_BOTTOM_FALLBACK}
+                </p>
+              ) : null}
               <img
                 src={ACT3_TOP_SRC}
                 alt=""
@@ -537,6 +549,8 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
                 style={{ opacity: guidePart1 ? 1 : 0 }}
                 decoding="async"
                 draggable={false}
+                onLoad={() => setAct3TopOk(true)}
+                onError={() => setAct3TopOk(false)}
               />
               <img
                 src={ACT3_BOTTOM_SRC}
@@ -545,6 +559,8 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
                 style={{ opacity: guidePart2 ? 1 : 0 }}
                 decoding="async"
                 draggable={false}
+                onLoad={() => setAct3BottomOk(true)}
+                onError={() => setAct3BottomOk(false)}
               />
             </div>
           </div>
