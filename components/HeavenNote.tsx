@@ -197,10 +197,8 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
       return;
     }
 
-    if (viewRef.current === "closed" || viewRef.current === "card") {
-      setAlreadyDrawn(false);
-      setViewSafe("capture");
-    }
+    // 冷启动勿强开拍摄层：系统相机返回后残留 sheet-open 会盖住主界面，像「蓝屏卡住」
+    writeHeavenNoteSheetOpen(false);
   }
 
   useEffect(() => {

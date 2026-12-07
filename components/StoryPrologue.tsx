@@ -19,14 +19,20 @@ import {
 /** 开屏资源：public/ 根路径引用，勿 import / next/image */
 export const SPLASH_SRC = SPLASH_POOL[0];
 /** ASCII 路径更稳：避免部分手机/代理对中文文件名加载失败 → 纯蓝空屏 */
-const CAPTION_CACHE = "v=9";
+const CAPTION_CACHE = "v=10";
 const ACT1_SRC = `/images/act1-text.png?${CAPTION_CACHE}`;
 const ACT3_TOP_SRC = `/images/act3-top.png?${CAPTION_CACHE}`;
 const ACT3_BOTTOM_SRC = `/images/act3-bottom.png?${CAPTION_CACHE}`;
-export const PROLOGUE_SEEN_KEY = "zoushen:prologue-seen-session-v30";
+/** 文案兜底：图挂/对比度失效时仍可读、可点 */
+const ACT1_FALLBACK = "你刚才说啥？我走神了……";
+const ACT3_TOP_FALLBACK = "此刻，\n有什么正好闯入你的眼睛？";
+const ACT3_BOTTOM_FALLBACK = "拍下三样，\n听听老天奶想和你说些什么。";
+export const PROLOGUE_SEEN_KEY = "zoushen:prologue-seen-session-v31";
 
 /** 第一幕文字图：静止 1s 后再开始呼吸闪烁 */
 const ACT1_BREATHE_DELAY_MS = 1000;
+/** 开场白无人点：自动推进，避免「纯蓝空屏以为坏了」 */
+const OPENING_AUTO_ADVANCE_MS = 5200;
 const SPLASH_HOLD_MS = 2500;
 const GUIDE_GAP_MS = 1600;
 const GUIDE_HOLD_MS = 2200;
@@ -36,7 +42,7 @@ const AMBIENT_FADE_OUT_MS = 900;
 /** 相对「下半渐显」节点再提前 1s 开始淡出鸟鸣 */
 const AMBIENT_FADE_EARLY_MS = 1000;
 /** 整段序章兜底：超时强制进主流程，避免外网卡死在蓝底遮罩 */
-const PROLOGUE_FAILSAFE_MS = 18_000;
+const PROLOGUE_FAILSAFE_MS = 14_000;
 
 type Act =
   | "boot"
@@ -260,6 +266,12 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
     }, ACT1_BREATHE_DELAY_MS);
     timersRef.current.push(breatheId);
 
+    const autoOpenId = window.setTimeout(() => {
+      if (closedRef.current || actRef.current !== "opening") return;
+      goOpeningToSplash();
+    }, OPENING_AUTO_ADVANCE_MS);
+    timersRef.current.push(autoOpenId);
+
     // 弱网/资源失败兜底：超时强制结束序章，露出三张牌主界面
     const failsafeId = window.setTimeout(() => {
       if (closedRef.current) return;
@@ -371,11 +383,23 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
             onPointerDown={goOpeningToSplash}
             onClick={goOpeningToSplash}
           >
+            <p
+              aria-hidden={true}
+              className={[
+                "pointer-events-none absolute inset-0 z-[1] m-0 flex items-center justify-center px-8 text-center text-[22px] leading-[1.9] tracking-[0.14em] text-white",
+                act1Breathe && act === "opening" ? "zs-act1-breathe" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={{ textShadow: "0 1px 0 rgba(30,58,95,0.22)" }}
+            >
+              {ACT1_FALLBACK}
+            </p>
             <img
               src={ACT1_SRC}
               alt=""
               className={[
-                "story-prologue__caption-img h-full w-full object-contain pointer-events-none",
+                "story-prologue__caption-img relative z-[2] h-full w-full object-contain pointer-events-none",
                 act1Breathe && act === "opening" ? "zs-act1-breathe" : "",
               ]
                 .filter(Boolean)
@@ -383,11 +407,16 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
               decoding="async"
               draggable={false}
               onError={(e) => {
-                // 图挂了仍可点蓝底推进；顺便停呼吸避免空闪
+                // 图挂了留下方白字兜底；停呼吸避免空闪
                 setAct1Breathe(false);
                 (e.currentTarget as HTMLImageElement).style.opacity = "0";
               }}
             />
+            <p
+              className="pointer-events-none absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-0 right-0 z-[2] m-0 text-center text-[12px] tracking-[0.22em] text-white/80"
+            >
+              轻点屏幕 · 继续
+            </p>
             <button
               type="button"
               onClick={(e) => {
@@ -398,7 +427,7 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
                 position: "absolute",
                 top: "max(0.75rem, env(safe-area-inset-top))",
                 right: "max(0.75rem, env(safe-area-inset-right))",
-                zIndex: 2,
+                zIndex: 3,
                 border: 0,
                 borderRadius: 999,
                 padding: "0.38rem 0.78rem",
@@ -481,10 +510,30 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
             onClick={goGuideToGone}
           >
             <div className="relative h-full w-full">
+              <p
+                aria-hidden={true}
+                className="pointer-events-none absolute inset-x-0 top-[26%] z-[1] m-0 whitespace-pre-line px-8 text-center text-[20px] leading-[1.9] tracking-[0.12em] text-white transition-opacity duration-700"
+                style={{
+                  opacity: guidePart1 ? 1 : 0,
+                  textShadow: "0 1px 0 rgba(30,58,95,0.22)",
+                }}
+              >
+                {ACT3_TOP_FALLBACK}
+              </p>
+              <p
+                aria-hidden={true}
+                className="pointer-events-none absolute inset-x-0 top-[48%] z-[1] m-0 whitespace-pre-line px-8 text-center text-[18px] leading-[1.9] tracking-[0.12em] text-white/92 transition-opacity duration-700"
+                style={{
+                  opacity: guidePart2 ? 1 : 0,
+                  textShadow: "0 1px 0 rgba(30,58,95,0.22)",
+                }}
+              >
+                {ACT3_BOTTOM_FALLBACK}
+              </p>
               <img
                 src={ACT3_TOP_SRC}
                 alt=""
-                className="story-prologue__caption-img absolute inset-0 h-full w-full object-contain transition-opacity duration-700"
+                className="story-prologue__caption-img absolute inset-0 z-[2] h-full w-full object-contain transition-opacity duration-700"
                 style={{ opacity: guidePart1 ? 1 : 0 }}
                 decoding="async"
                 draggable={false}
@@ -492,7 +541,7 @@ export function StoryPrologue({ onDone, audioRef }: StoryPrologueProps) {
               <img
                 src={ACT3_BOTTOM_SRC}
                 alt=""
-                className="story-prologue__caption-img absolute inset-0 h-full w-full object-contain transition-opacity duration-700"
+                className="story-prologue__caption-img absolute inset-0 z-[2] h-full w-full object-contain transition-opacity duration-700"
                 style={{ opacity: guidePart2 ? 1 : 0 }}
                 decoding="async"
                 draggable={false}

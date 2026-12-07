@@ -20,21 +20,9 @@ export default function RootLayout({
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
         <meta httpEquiv="Cache-Control" content="no-store" />
-        <link
-          rel="preload"
-          as="image"
-          href={`/images/${encodeURIComponent("软件排版.png")}?v=8`}
-        />
-        <link
-          rel="preload"
-          as="image"
-          href={`/images/${encodeURIComponent("软件排版上.png")}?v=8`}
-        />
-        <link
-          rel="preload"
-          as="image"
-          href={`/images/${encodeURIComponent("软件排版下.png")}?v=8`}
-        />
+        <link rel="preload" as="image" href="/images/act1-text.png?v=10" />
+        <link rel="preload" as="image" href="/images/act3-top.png?v=10" />
+        <link rel="preload" as="image" href="/images/act3-bottom.png?v=10" />
         <link rel="preload" as="image" href="/splash.webp?v=9" />
         <link rel="preload" as="image" href="/splash2.webp?v=9" />
         <link rel="preload" as="image" href="/splash3.webp?v=9" />

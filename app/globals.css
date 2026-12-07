@@ -129,9 +129,13 @@ body,
   transition: opacity 0.48s ease-out;
 }
 
-/* 白底细线字幕图：乘算叠在米白底上，白底被「吃掉」不盖成白板 */
+/*
+ * 字幕图：透明底 + 深灰墨线（旧米白底用 multiply）。
+ * 现天蓝底上深灰几乎看不见 → 反相成白字；勿再 multiply。
+ */
 .story-prologue__caption-img {
-  mix-blend-mode: multiply;
+  mix-blend-mode: normal;
+  filter: brightness(0) invert(1);
   -webkit-user-drag: none;
   user-select: none;
 }
