@@ -234,14 +234,15 @@ function RecognizeGodScreenInner() {
         console.error("[god-codex]", saveError);
       }
     } catch (err) {
-      let message = "识神失败";
+      const soft = "天机信号有点弱，再拍一次或轻点重试";
+      let message = soft;
       if (
         (err instanceof DOMException && err.name === "AbortError") ||
         (err instanceof Error && err.name === "AbortError")
       ) {
-        message = `请求超时（${RECOGNIZE_TIMEOUT_MS / 1000}秒），请稍后重试`;
-      } else if (err instanceof Error) {
-        message = err.message;
+        message = soft;
+      } else if (err instanceof Error && err.message.trim()) {
+        message = err.message.trim();
       }
       setError(message);
       setPhase("idle");

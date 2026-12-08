@@ -1,9 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  resolveDoubaoVisionConfig,
-  resolvePreferredExternalConfig,
-} from "@/lib/aiConfig";
-import { runWithPreferredProvider } from "@/lib/aiProvider";
+import { resolveDoubaoVisionConfig } from "@/lib/aiConfig";
 import {
   buildRecognizeGodSystemPrompt,
   buildRecognizeGodUserPrompt,
@@ -15,7 +11,8 @@ import { callChatCompletions } from "@/lib/openaiCompatibleClient";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const VISION_TIMEOUT_MS = 35_000;
+const VISION_TIMEOUT_MS = 50_000;
+const FRIENDLY_FAIL = "天机信号有点弱，再拍一次或轻点重试";
 
 export type RecognizeGodResult = {
   polarity: "white" | "black";
@@ -155,26 +152,23 @@ function extractResult(text: string): RecognizeGodResult {
 }
 
 function formatCaughtError(error: unknown) {
-  if (!(error instanceof Error)) return String(error);
-  if (error.name === "AbortError" || /aborted|timeout/i.test(error.message)) {
-    return "请求超时，请稍后重试";
+  if (!(error instanceof Error)) return FRIENDLY_FAIL;
+  if (error.name === "AbortError" || /aborted|timeout|408/i.test(error.message)) {
+    return FRIENDLY_FAIL;
   }
-  return error.message || "识神失败，请稍后再试";
+  if (/请先在|\.env|缺少|配置/i.test(error.message)) {
+    return error.message;
+  }
+  console.error("[recognize-god] raw error", error.message);
+  return FRIENDLY_FAIL;
 }
 
 export async function POST(request: Request) {
   try {
-    const preferredConfig = resolvePreferredExternalConfig();
     const visionConfig = resolveDoubaoVisionConfig();
-    const doubaoVision = "error" in visionConfig ? null : visionConfig;
-    const fallback = doubaoVision ?? preferredConfig;
-
-    if (!fallback) {
-      const message =
-        ("error" in visionConfig && visionConfig.error) ||
-        "请先配置 GEMINI_API_KEY 或豆包 ARK_API_KEY";
-      console.error("[recognize-god] 无可用模型配置", message);
-      return NextResponse.json({ error: message }, { status: 500 });
+    if ("error" in visionConfig) {
+      console.error("[recognize-god] 无豆包配置", visionConfig.error);
+      return NextResponse.json({ error: visionConfig.error }, { status: 500 });
     }
 
     const formData = await request.formData();
@@ -187,43 +181,34 @@ export async function POST(request: Request) {
     const mimeType = photo.type || "image/jpeg";
     const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
 
-    console.info("[recognize-god] 识神…");
+    console.info("[recognize-god] 豆包识神…");
     const startedAt = Date.now();
-    const run = await runWithPreferredProvider({
-      label: "recognize-god",
-      preferred: preferredConfig,
-      fallback,
-      run: (config) =>
-        callChatCompletions({
-          config,
-          systemPrompt: buildRecognizeGodSystemPrompt(),
-          userContent: [
-            { type: "text", text: buildRecognizeGodUserPrompt() },
-            {
-              type: "image_url",
-              image_url: { url: dataUrl, detail: "low" },
-            },
-          ],
-          timeoutMs: VISION_TIMEOUT_MS,
-          temperature: 0.75,
-          maxTokens: 800,
-          jsonMode: true,
-        }),
+    const text = await callChatCompletions({
+      config: visionConfig,
+      systemPrompt: buildRecognizeGodSystemPrompt(),
+      userContent: [
+        { type: "text", text: buildRecognizeGodUserPrompt() },
+        {
+          type: "image_url",
+          image_url: { url: dataUrl, detail: "low" },
+        },
+      ],
+      timeoutMs: VISION_TIMEOUT_MS,
+      temperature: 0.75,
+      maxTokens: 800,
+      jsonMode: true,
     });
     console.info(`[recognize-god] 耗时 ${Date.now() - startedAt}ms`);
     console.log(
-      `[recognize-god] 最终结果 provider=${run.meta.provider} model=${run.meta.model}` +
-        (run.meta.fallbackReason
-          ? `（${run.meta.fallbackFrom} 失败后回退，原因：${run.meta.fallbackReason}）`
-          : ""),
+      `[recognize-god] 最终结果 provider=doubao model=${visionConfig.model}`,
     );
 
     return NextResponse.json({
-      ...extractResult(run.value),
-      provider: run.meta.provider,
+      ...extractResult(text),
+      provider: "doubao",
     });
   } catch (error) {
-    const message = formatCaughtError(error) || "识神失败，请稍后再试";
+    const message = formatCaughtError(error) || FRIENDLY_FAIL;
     console.error("[recognize-god]", message, error);
     return NextResponse.json({ error: message }, { status: 500 });
   }

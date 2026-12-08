@@ -2,13 +2,8 @@ import { NextResponse } from "next/server";
 import {
   resolveDoubaoVisionConfig,
   resolveDoubaoWriteConfig,
-  resolvePreferredExternalConfig,
   type AiConfig,
 } from "@/lib/aiConfig";
-import {
-  runWithPreferredProvider,
-  type ProviderRunMeta,
-} from "@/lib/aiProvider";
 import { describeThreeFrames, type FrameImage } from "@/lib/doubaoVision";
 import {
   buildSystemPrompt,
@@ -29,14 +24,14 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/** 优先单次「看图+写签」；失败再回退两步。合计贴近平台 60s。 */
+/** 仅豆包：优先 oneshot，失败再两步。合计贴近平台 60s。 */
 const ROUTE_BUDGET_MS = 58_000;
-/** Gemini 试探要短，避免卡满导致豆包来不及救场、前端落到 L */
-const GEMINI_ONESHOT_MS = 18_000;
-const DOUBAO_ONESHOT_MS = 36_000;
-const VISION_TIMEOUT_MS = 22_000;
-const WRITE_TIMEOUT_MS = 16_000;
-const WRITE_MIN_MS = 8_000;
+const DOUBAO_ONESHOT_MS = 48_000;
+const VISION_TIMEOUT_MS = 28_000;
+const WRITE_TIMEOUT_MS = 18_000;
+const WRITE_MIN_MS = 10_000;
+const FRIENDLY_FAIL =
+  "天机信号有点弱，再拍一次或轻点重试";
 
 function buildJsonOutputLock(forcedSignChar: string) {
   const ch = forcedSignChar || "（词库单字）";
@@ -369,19 +364,16 @@ function extractJson(text: string, forcedSignChar?: string): DivineResult {
 }
 
 function formatCaughtError(error: unknown) {
-  if (!(error instanceof Error)) return String(error);
-  if (error.name === "AbortError" || /aborted|timeout/i.test(error.message)) {
-    return "请求超时，请稍后重试";
+  if (!(error instanceof Error)) return FRIENDLY_FAIL;
+  if (error.name === "AbortError" || /aborted|timeout|408/i.test(error.message)) {
+    return FRIENDLY_FAIL;
   }
-  const anyError = error as Error & { cause?: unknown; code?: string };
-  const chunks = [anyError.message];
-  if (anyError.code) chunks.push(`code=${anyError.code}`);
-  if (anyError.cause instanceof Error) {
-    chunks.push(`cause=${anyError.cause.message}`);
-  } else if (typeof anyError.cause === "string") {
-    chunks.push(`cause=${anyError.cause}`);
+  // 配置缺失等仍回具体提示；其余对用户统一温柔口吻
+  if (/请先在|\.env|缺少|配置/i.test(error.message)) {
+    return error.message;
   }
-  return chunks.join(" | ");
+  console.error("[divine] raw error", error.message, error.cause ?? "");
+  return FRIENDLY_FAIL;
 }
 
 function buildWriteUserMessage(
@@ -457,13 +449,16 @@ async function divineOneShot({
 
 export async function POST(request: Request) {
   try {
-    const preferredConfig = resolvePreferredExternalConfig();
     const visionConfig = resolveDoubaoVisionConfig();
     const writeConfig = resolveDoubaoWriteConfig();
 
-    if (!preferredConfig && "error" in visionConfig) {
-      console.error("[divine] 无可用模型配置", visionConfig.error);
+    if ("error" in visionConfig) {
+      console.error("[divine] 无豆包看图配置", visionConfig.error);
       return NextResponse.json({ error: visionConfig.error }, { status: 500 });
+    }
+    if ("error" in writeConfig) {
+      console.error("[divine] 无豆包写签配置", writeConfig.error);
+      return NextResponse.json({ error: writeConfig.error }, { status: 500 });
     }
 
     const formData = await request.formData();
@@ -500,209 +495,98 @@ export async function POST(request: Request) {
     );
 
     const payloadBytes = images.reduce((n, img) => n + img.data.length, 0);
-    console.info(`[divine] oneshot 看图写签… bytes≈${payloadBytes}`);
+    console.info(`[divine] 豆包 oneshot 看图写签… bytes≈${payloadBytes}`);
 
     let text = "";
-    const doubaoVision = "error" in visionConfig ? null : visionConfig;
-    const doubaoWrite = "error" in writeConfig ? null : writeConfig;
 
     const withProvider = (
       payload: DivineResult,
-      meta: ProviderRunMeta,
+      model: string,
       path: "oneshot" | "two-step",
     ) => {
       const durationMs = Date.now() - routeStartedAt;
-      const provider =
-        meta.provider === "gemini" ||
-        meta.provider === "doubao" ||
-        meta.provider === "openai"
-          ? meta.provider
-          : String(meta.provider || "doubao");
-      if (meta.fallbackFrom && meta.fallbackReason) {
-        console.log(
-          `[divine] DONE path=${path} provider=${provider} model=${meta.model}` +
-            ` durationMs=${durationMs}` +
-            `（由 ${meta.fallbackFrom} 失败后回退，原因：${meta.fallbackReason}）`,
-        );
-      } else {
-        console.log(
-          `[divine] DONE path=${path} provider=${provider} model=${meta.model}` +
-            ` durationMs=${durationMs}`,
-        );
-      }
+      console.log(
+        `[divine] DONE path=${path} provider=doubao model=${model} durationMs=${durationMs}`,
+      );
       return {
         ...payload,
-        provider,
+        provider: "doubao" as const,
         durationMs,
       };
     };
 
-    // 1a) Gemini/OpenAI 短超时试探（失败快退，把预算留给豆包）
-    let preferredFailedReason = "";
-    if (preferredConfig) {
-      try {
-        const oneshotStartedAt = Date.now();
-        console.info(
-          `[divine] oneshot 试探 ${preferredConfig.provider} timeout=${GEMINI_ONESHOT_MS}ms`,
-        );
-        text = await divineOneShot({
-          config: preferredConfig,
-          question,
-          images,
-          timeoutMs: GEMINI_ONESHOT_MS,
-          forcedSignChar,
-          poolForPrompt,
-        });
-        const oneshotMs = Date.now() - oneshotStartedAt;
-        console.info(
-          `[divine] oneshot 耗时 ${oneshotMs}ms provider=${preferredConfig.provider}`,
-        );
-        return NextResponse.json(
-          withProvider(
-            extractJson(text, forcedSignChar),
-            {
-              provider: preferredConfig.provider,
-              model: preferredConfig.resolvedModel || preferredConfig.model,
-            },
-            "oneshot",
-          ),
-        );
-      } catch (preferredError) {
-        preferredFailedReason = formatCaughtError(preferredError);
-        console.warn(
-          `[divine] ${preferredConfig.provider} oneshot 失败，改走豆包：${preferredFailedReason}`,
-        );
-      }
+    // 1) 豆包 oneshot
+    try {
+      const remain = Math.max(
+        12_000,
+        ROUTE_BUDGET_MS - (Date.now() - routeStartedAt),
+      );
+      const oneshotTimeout = Math.min(DOUBAO_ONESHOT_MS, remain);
+      const oneshotStartedAt = Date.now();
+      console.info(`[divine] oneshot 豆包 timeout=${oneshotTimeout}ms`);
+      text = await divineOneShot({
+        config: visionConfig,
+        question,
+        images,
+        timeoutMs: oneshotTimeout,
+        forcedSignChar,
+        poolForPrompt,
+      });
+      const oneshotMs = Date.now() - oneshotStartedAt;
+      console.info(`[divine] oneshot 耗时 ${oneshotMs}ms provider=doubao`);
+      return NextResponse.json(
+        withProvider(
+          extractJson(text, forcedSignChar),
+          visionConfig.model,
+          "oneshot",
+        ),
+      );
+    } catch (oneshotError) {
+      console.warn(
+        "[divine] 豆包 oneshot 失败，回退两步看图+写签",
+        oneshotError instanceof Error ? oneshotError.message : oneshotError,
+      );
     }
 
-    // 1b) 豆包 oneshot（主救场路径）
-    if (doubaoVision) {
-      try {
-        const remain = Math.max(
-          12_000,
-          ROUTE_BUDGET_MS - (Date.now() - routeStartedAt),
-        );
-        const doubaoTimeout = Math.min(DOUBAO_ONESHOT_MS, remain);
-        const oneshotStartedAt = Date.now();
-        console.info(
-          `[divine] oneshot 豆包救场 timeout=${doubaoTimeout}ms`,
-        );
-        text = await divineOneShot({
-          config: doubaoVision,
-          question,
-          images,
-          timeoutMs: doubaoTimeout,
-          forcedSignChar,
-          poolForPrompt,
-        });
-        const oneshotMs = Date.now() - oneshotStartedAt;
-        console.info(`[divine] oneshot 耗时 ${oneshotMs}ms provider=doubao`);
-        return NextResponse.json(
-          withProvider(
-            extractJson(text, forcedSignChar),
-            {
-              provider: "doubao",
-              model: doubaoVision.model,
-              ...(preferredFailedReason
-                ? {
-                    fallbackFrom: preferredConfig?.provider,
-                    fallbackReason: preferredFailedReason,
-                  }
-                : {}),
-            },
-            "oneshot",
-          ),
-        );
-      } catch (doubaoOneshotError) {
-        console.warn(
-          "[divine] 豆包 oneshot 失败，回退两步看图+写签",
-          formatCaughtError(doubaoOneshotError),
-        );
-      }
-    }
-
-    // 2) 两步：看图 + 写签（不再优先 Gemini，避免再次空耗）
-    const visionFallback = doubaoVision ?? preferredConfig;
-    const writeFallback = doubaoWrite ?? preferredConfig;
-    if (!visionFallback || !writeFallback) {
-      const missing =
-        (!visionFallback && "缺少看图模型配置") ||
-        (!writeFallback && "缺少写签模型配置") ||
-        "缺少模型配置";
-      return NextResponse.json({ error: missing }, { status: 500 });
-    }
-
-    console.info("[divine] fallback step1 看图（豆包优先）…");
+    // 2) 两步：豆包看图 + 豆包写签
+    console.info("[divine] step1 豆包看图…");
     const visionStartedAt = Date.now();
-    const visionRun = await runWithPreferredProvider({
-      label: "divine/vision",
-      preferred: null,
-      fallback: visionFallback,
-      run: (config) =>
-        describeThreeFrames({
-          config,
-          images,
-          timeoutMs: Math.min(
-            VISION_TIMEOUT_MS,
-            Math.max(10_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
-          ),
-        }),
+    const frames = await describeThreeFrames({
+      config: visionConfig,
+      images,
+      timeoutMs: Math.min(
+        VISION_TIMEOUT_MS,
+        Math.max(10_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
+      ),
     });
-    const frames = visionRun.value;
     const visionMs = Date.now() - visionStartedAt;
-    console.info(`[divine] 看图耗时 ${visionMs}ms provider=${visionRun.meta.provider}`);
+    console.info(`[divine] 看图耗时 ${visionMs}ms provider=doubao`);
     console.info("[divine] step1 frames:", frames);
 
     const writeTimeoutMs = Math.min(
       WRITE_TIMEOUT_MS,
       Math.max(WRITE_MIN_MS, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
     );
-    console.info(
-      `[divine] fallback step2 写签（timeout=${writeTimeoutMs}ms）…`,
-    );
+    console.info(`[divine] step2 豆包写签（timeout=${writeTimeoutMs}ms）…`);
     const systemPrompt = `${buildSystemPrompt(question, forcedSignChar, poolForPrompt)}\n${buildJsonOutputLock(forcedSignChar)}`;
     try {
       const writeStartedAt = Date.now();
-      const writeRun = await runWithPreferredProvider({
-        label: "divine/write",
-        preferred: null,
-        fallback: writeFallback,
-        run: (config) =>
-          callChatCompletions({
-            config,
-            systemPrompt,
-            userContent: buildWriteUserMessage(
-              question,
-              frames,
-              forcedSignChar,
-            ),
-            timeoutMs: writeTimeoutMs,
-            temperature: 0.65,
-            maxTokens: 700,
-            jsonMode: true,
-          }),
+      text = await callChatCompletions({
+        config: writeConfig,
+        systemPrompt,
+        userContent: buildWriteUserMessage(question, frames, forcedSignChar),
+        timeoutMs: writeTimeoutMs,
+        temperature: 0.65,
+        maxTokens: 700,
+        jsonMode: true,
       });
-      text = writeRun.value;
       const writeMs = Date.now() - writeStartedAt;
-      console.info(
-        `[divine] 写签耗时 ${writeMs}ms provider=${writeRun.meta.provider}`,
-      );
-      console.info(
-        `[divine] 两步合计 ${visionMs + writeMs}ms（看图=${visionRun.meta.provider} 写签=${writeRun.meta.provider}）`,
-      );
+      console.info(`[divine] 写签耗时 ${writeMs}ms provider=doubao`);
+      console.info(`[divine] 两步合计 ${visionMs + writeMs}ms`);
       return NextResponse.json(
         withProvider(
           extractJson(text, forcedSignChar),
-          {
-            ...writeRun.meta,
-            ...(preferredFailedReason
-              ? {
-                  fallbackFrom: preferredConfig?.provider || writeRun.meta.fallbackFrom,
-                  fallbackReason:
-                    preferredFailedReason || writeRun.meta.fallbackReason,
-                }
-              : {}),
-          },
+          writeConfig.model,
           "two-step",
         ),
       );
@@ -711,7 +595,7 @@ export async function POST(request: Request) {
       throw error;
     }
   } catch (error) {
-    const message = formatCaughtError(error) || "接收指引失败，请稍后再试";
+    const message = formatCaughtError(error) || FRIENDLY_FAIL;
     console.error("[divine] FAIL", message, error);
     return NextResponse.json({ error: message }, { status: 500 });
   }

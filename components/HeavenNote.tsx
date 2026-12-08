@@ -529,17 +529,20 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
       trackSilent("heaven_note");
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
-      let message = "生成失败，请稍后再试";
+      const soft = "天机信号有点弱，再拍一次或轻点重试";
+      let message = soft;
       if (
         (err instanceof DOMException && err.name === "AbortError") ||
         (err instanceof Error && err.name === "AbortError")
       ) {
-        message = "请求超时，请稍后重试";
+        message = soft;
       } else if (err instanceof Error && err.message) {
-        message = err.message;
+        // 去掉技术步骤前缀里的生硬感；服务端友好文案直接展示
+        message = err.message.replace(/^生成失败：/, "").trim() || soft;
       }
       setBusySafe(false);
-      setError(`【${step}】${message}`);
+      console.warn(`[heaven-note] 失败于「${step}」：${message}`);
+      setError(message);
       // 失败绝不写 localStorage，也不关闭弹层
       setViewSafe("capture");
     }

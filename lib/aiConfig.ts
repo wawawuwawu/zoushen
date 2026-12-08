@@ -1,68 +1,35 @@
 const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
 const DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3";
-const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
-const DEFAULT_OPENAI_MODEL = "gpt-4o";
-/** Google 原生 generateContent 根路径（非 OpenAI 兼容） */
-const DEFAULT_GEMINI_BASE_URL =
-  "https://generativelanguage.googleapis.com/v1beta";
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
 export type AiConfig = {
   provider: "deepseek" | "doubao" | "openai" | "gemini" | "openai-compatible";
   baseUrl: string;
   apiKey: string;
   model: string;
-  /** 运行时写入：Gemini 模型链实际命中的模型名 */
+  /** 兼容旧字段；现仅豆包直连，一般不用 */
   resolvedModel?: string;
 };
 
 /**
- * Google Gemini（gemini-2.5-flash 看图+写签）。
- * Key：process.env.GEMINI_API_KEY。
- * 有 Key 即返回配置；无 Key 返回 null。
+ * @deprecated Gemini 已停用；保留空实现以免旧引用崩掉。
  */
 export function resolveGeminiConfig(): AiConfig | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
-  if (!apiKey) return null;
-
-  return {
-    provider: "gemini",
-    baseUrl: (
-      process.env.GEMINI_BASE_URL?.trim() || DEFAULT_GEMINI_BASE_URL
-    ).replace(/\/+$/, ""),
-    apiKey,
-    model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
-  };
+  return null;
 }
 
 /**
- * OpenAI（gpt-4o 看图+写签）。
- * Key：process.env.zoushen 优先，兼容 OPENAI_API_KEY。
+ * @deprecated OpenAI 已停用；保留空实现以免旧引用崩掉。
  */
 export function resolveOpenAiConfig(): AiConfig | null {
-  const apiKey =
-    process.env.zoushen?.trim() ||
-    process.env.OPENAI_API_KEY?.trim() ||
-    "";
-  if (!apiKey) return null;
-
-  return {
-    provider: "openai",
-    baseUrl: (
-      process.env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL
-    ).replace(/\/+$/, ""),
-    apiKey,
-    model: process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
-  };
+  return null;
 }
 
 /**
- * 外部优先模型：有 GEMINI_API_KEY 用 Gemini；否则若有 OpenAI Key 用 OpenAI。
- * 都没有则返回 null，调用方走豆包。
+ * @deprecated 外部优先模型已停用，一律直连豆包。
  */
 export function resolvePreferredExternalConfig(): AiConfig | null {
-  return resolveGeminiConfig() ?? resolveOpenAiConfig();
+  return null;
 }
 
 /** DeepSeek 写签（文本） */

@@ -21,7 +21,6 @@ import { parseOracleLayers } from "@/lib/oracleLayers";
 import { shareOrPreviewOracleCard } from "@/lib/shareOracle";
 import { splashUrl, WAIT_SPLASH_SRC } from "@/lib/splashPool";
 import { trackSilent } from "@/lib/statsClient";
-import { buildLocalDivineFallback } from "@/lib/localDivineFallback";
 import {
   modelMarkLabel,
   providerToModelMark,
@@ -61,9 +60,11 @@ type DivineResult = {
   subtitle?: string;
   oracle: string;
   detail: string;
-  /** gemini / doubao / local / openai */
+  /** 正常出签为 doubao；历史签可能仍带 gemini / local / openai */
   provider?: string;
 };
+
+const DIVINE_RETRY_HINT = "天机信号有点弱，再拍一次或轻点重试";
 
 type Phase = "idle" | "loading" | "result";
 type Screen = "oracle" | "history";
@@ -301,10 +302,6 @@ export function AskOracleScreen({
       window.setTimeout(() => setWaitStatus(step.text), step.afterMs),
     );
 
-    /** 默认必须走真实 /api/divine；只有彻底失败才本地兜底 */
-    let usedLocalFallback = false;
-    let apiErrorMessage = "";
-
     try {
       const formData = new FormData();
       formData.append("question", question.trim());
@@ -329,19 +326,17 @@ export function AskOracleScreen({
       try {
         data = JSON.parse(raw) as DivineResult & { error?: string };
       } catch {
-        throw new Error(
-          raw
-            ? `服务器返回非 JSON（HTTP ${response.status}）：${raw.slice(0, 180)}`
-            : `接收失败（HTTP ${response.status}，空响应）`,
-        );
+        throw new Error(DIVINE_RETRY_HINT);
       }
 
       if (!response.ok) {
-        throw new Error(data.error || `接收指引失败（HTTP ${response.status}）`);
+        throw new Error(
+          data.error?.trim() || DIVINE_RETRY_HINT,
+        );
       }
 
       if (!data.keyword || !data.oracle || !data.detail) {
-        throw new Error("指引格式不完整");
+        throw new Error(DIVINE_RETRY_HINT);
       }
 
       const provider =
@@ -394,78 +389,22 @@ export function AskOracleScreen({
         console.error("[history]", saveError);
       }
     } catch (err) {
-      if (
+      const isAbort =
         (err instanceof DOMException && err.name === "AbortError") ||
-        (err instanceof Error && err.name === "AbortError")
-      ) {
-        apiErrorMessage = `请求超时（${DIVINE_TIMEOUT_MS / 1000}秒）`;
-      } else if (err instanceof Error) {
-        apiErrorMessage = err.message;
-      } else {
-        apiErrorMessage = "接收指引失败";
-      }
-      console.warn(
-        `[divine] /api/divine 失败，启用本地兜底签：${apiErrorMessage}`,
-      );
-      usedLocalFallback = true;
-
-      const fallback = buildLocalDivineFallback(
-        question.trim(),
-        readRecentSignChars(),
-      );
-      const createdAt = Date.now();
-      let images: string[] = [];
-      try {
-        images = await Promise.all(
-          orderedOfferings.map((item) => fileToDataUrl(item.file)),
-        );
-      } catch {
-        images = [];
-      }
-
-      const elapsed = Date.now() - startedAt;
-      if (elapsed < WAIT_MIN_MS) {
-        await new Promise<void>((resolve) => {
-          window.setTimeout(resolve, WAIT_MIN_MS - elapsed);
-        });
-      }
-
-      setResult({
-        keyword: fallback.keyword,
-        subtitle: fallback.subtitle,
-        oracle: fallback.oracle,
-        detail: fallback.detail,
-        provider: "local",
-      });
-      setResultCreatedAt(createdAt);
-      setResultImages(images);
-      setError(`天意线路不稳（${apiErrorMessage}），已用本地轻签 · L`);
-      setPhase("result");
-      rememberSignChar(fallback.keyword);
-      trackSilent("divine_success");
-
-      try {
-        await addHistoryRecord({
-          createdAt,
-          deity: "",
-          question: question.trim(),
-          images,
-          keyword: fallback.keyword,
-          subtitle: fallback.subtitle,
-          detail: fallback.detail,
-          oracle: fallback.oracle,
-          provider: "local",
-        });
-        await refreshHistoryCount();
-      } catch (saveError) {
-        console.error("[history]", saveError);
-      }
+        (err instanceof Error && err.name === "AbortError");
+      const apiErrorMessage = isAbort
+        ? DIVINE_RETRY_HINT
+        : err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : DIVINE_RETRY_HINT;
+      console.warn(`[divine] /api/divine 失败，不生成假签：${apiErrorMessage}`);
+      setResult(null);
+      setResultImages([]);
+      setError(apiErrorMessage || DIVINE_RETRY_HINT);
+      setPhase("idle");
     } finally {
       window.clearTimeout(timeoutId);
       statusTimers.forEach((id) => window.clearTimeout(id));
-      if (usedLocalFallback) {
-        console.info("[divine] 本轮结果 provider=local（fallback）");
-      }
     }
   }
 

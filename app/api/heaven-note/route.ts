@@ -1,12 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  resolveDoubaoVisionConfig,
-  resolvePreferredExternalConfig,
-} from "@/lib/aiConfig";
-import {
-  runWithPreferredProvider,
-  type ProviderRunMeta,
-} from "@/lib/aiProvider";
+import { resolveDoubaoVisionConfig } from "@/lib/aiConfig";
 import {
   normalizeBlessingText,
   pickBlessingFallback,
@@ -22,7 +15,8 @@ import { localDateKey } from "@/lib/heavenNoteStorage";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const VISION_TIMEOUT_MS = 30_000;
+const VISION_TIMEOUT_MS = 45_000;
+const FRIENDLY_FAIL = "天机信号有点弱，再拍一次或轻点重试";
 
 function stripCodeFence(text: string) {
   let raw = text.trim();
@@ -103,26 +97,23 @@ function extractResult(text: string, fallbackPeriod: HeavenNotePeriod) {
 }
 
 function formatCaughtError(error: unknown) {
-  if (!(error instanceof Error)) return String(error);
-  if (error.name === "AbortError" || /aborted|timeout/i.test(error.message)) {
-    return "请求超时，请稍后重试";
+  if (!(error instanceof Error)) return FRIENDLY_FAIL;
+  if (error.name === "AbortError" || /aborted|timeout|408/i.test(error.message)) {
+    return FRIENDLY_FAIL;
   }
-  return error.message || "小纸条生成失败，请稍后再试";
+  if (/请先在|\.env|缺少|配置/i.test(error.message)) {
+    return error.message;
+  }
+  console.error("[heaven-note] raw error", error.message);
+  return FRIENDLY_FAIL;
 }
 
 export async function POST(request: Request) {
   try {
-    const preferredConfig = resolvePreferredExternalConfig();
     const visionConfig = resolveDoubaoVisionConfig();
-    const doubaoVision = "error" in visionConfig ? null : visionConfig;
-    const fallback = doubaoVision ?? preferredConfig;
-
-    if (!fallback) {
-      const message =
-        ("error" in visionConfig && visionConfig.error) ||
-        "请先配置 GEMINI_API_KEY 或豆包 ARK_API_KEY";
-      console.error("[heaven-note] 无可用模型配置", message);
-      return NextResponse.json({ error: message }, { status: 500 });
+    if ("error" in visionConfig) {
+      console.error("[heaven-note] 无豆包配置", visionConfig.error);
+      return NextResponse.json({ error: visionConfig.error }, { status: 500 });
     }
 
     const formData = await request.formData();
@@ -139,48 +130,34 @@ export async function POST(request: Request) {
     const mimeType = photo.type || "image/jpeg";
     const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
 
-    console.info(`[heaven-note] 生成小纸条 period=${period}…`);
+    console.info(`[heaven-note] 豆包生成小纸条 period=${period}…`);
     const startedAt = Date.now();
-    const run = await runWithPreferredProvider({
-      label: "heaven-note",
-      preferred: preferredConfig,
-      fallback,
-      run: (config) =>
-        callChatCompletions({
-          config,
-          systemPrompt: buildHeavenNoteSystemPrompt(period),
-          userContent: [
-            { type: "text", text: buildHeavenNoteUserPrompt(period) },
-            {
-              type: "image_url",
-              image_url: { url: dataUrl, detail: "low" },
-            },
-          ],
-          timeoutMs: VISION_TIMEOUT_MS,
-          temperature: 0.8,
-          maxTokens: 280,
-          jsonMode: true,
-        }),
+    const text = await callChatCompletions({
+      config: visionConfig,
+      systemPrompt: buildHeavenNoteSystemPrompt(period),
+      userContent: [
+        { type: "text", text: buildHeavenNoteUserPrompt(period) },
+        {
+          type: "image_url",
+          image_url: { url: dataUrl, detail: "low" },
+        },
+      ],
+      timeoutMs: VISION_TIMEOUT_MS,
+      temperature: 0.8,
+      maxTokens: 280,
+      jsonMode: true,
     });
-    const meta: ProviderRunMeta = run.meta;
     console.info(`[heaven-note] 耗时 ${Date.now() - startedAt}ms`);
-    if (meta.fallbackFrom && meta.fallbackReason) {
-      console.log(
-        `[heaven-note] 最终结果 provider=${meta.provider} model=${meta.model}` +
-          `（${meta.fallbackFrom} 失败后回退，原因：${meta.fallbackReason}）`,
-      );
-    } else {
-      console.log(
-        `[heaven-note] 最终结果 provider=${meta.provider} model=${meta.model}`,
-      );
-    }
+    console.log(
+      `[heaven-note] 最终结果 provider=doubao model=${visionConfig.model}`,
+    );
 
     return NextResponse.json({
-      ...extractResult(run.value, period),
-      provider: meta.provider,
+      ...extractResult(text, period),
+      provider: "doubao",
     });
   } catch (error) {
-    const message = formatCaughtError(error) || "小纸条生成失败，请稍后再试";
+    const message = formatCaughtError(error) || FRIENDLY_FAIL;
     console.error("[heaven-note]", message, error);
     return NextResponse.json({ error: message }, { status: 500 });
   }

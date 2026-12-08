@@ -1,6 +1,5 @@
 import type { AiConfig } from "@/lib/aiConfig";
 import { isVolcengineArk } from "@/lib/aiConfig";
-import { callGeminiGenerateContent } from "@/lib/geminiClient";
 
 export type ChatContentPart =
   | { type: "text"; text: string }
@@ -10,9 +9,8 @@ export type ChatContentPart =
     };
 
 /**
- * 统一聊天入口：
- * - gemini → Google 原生 generateContent（含模型 404 回退链）
- * - 其余 → OpenAI 兼容 chat/completions（DeepSeek / 豆包等）
+ * 统一聊天入口：OpenAI 兼容 chat/completions（火山引擎豆包等）。
+ * Gemini 已停用，不再走 Google 原生接口。
  */
 export async function callChatCompletions({
   config,
@@ -33,20 +31,6 @@ export async function callChatCompletions({
   jsonMode?: boolean;
   extraBody?: Record<string, unknown>;
 }) {
-  if (config.provider === "gemini") {
-    const { text, model } = await callGeminiGenerateContent({
-      config,
-      systemPrompt,
-      userContent,
-      timeoutMs,
-      temperature,
-      maxTokens,
-      jsonMode,
-    });
-    config.resolvedModel = model;
-    return text;
-  }
-
   const controller = new AbortController();
   // timeoutMs<=0：不主动 abort（仍受平台 maxDuration 约束）
   const timer =
