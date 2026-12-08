@@ -20,6 +20,7 @@ import { compressImageToJpeg } from "@/lib/compressImage";
 import { parseOracleLayers } from "@/lib/oracleLayers";
 import { shareOrPreviewOracleCard } from "@/lib/shareOracle";
 import { splashUrl, WAIT_SPLASH_SRC } from "@/lib/splashPool";
+import { trackSilent } from "@/lib/statsClient";
 
 const MAX_OFFERINGS = 3;
 /** 略短于 Vercel maxDuration=60 */
@@ -151,6 +152,7 @@ export function AskOracleScreen({
         filename: `走神签-${data.keyword || "身边"}.png`,
         onPreview: (dataUrl) => setSharePreviewUrl(dataUrl),
       });
+      trackSilent("share_save");
     } catch (err) {
       setError(err instanceof Error ? err.message : "生成签卡失败");
     } finally {
@@ -344,6 +346,7 @@ export function AskOracleScreen({
       setResultCreatedAt(createdAt);
       setResultImages(images);
       setPhase("result");
+      trackSilent("divine_success");
 
       try {
         await addHistoryRecord({

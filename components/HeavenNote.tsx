@@ -42,6 +42,7 @@ import {
   type HeavenNoteEntryPos,
   type HeavenNoteRecord,
 } from "@/lib/heavenNoteStorage";
+import { trackSilent } from "@/lib/statsClient";
 
 type View = "closed" | "capture" | "loading" | "card";
 
@@ -525,6 +526,7 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
       setError(null);
       setBusySafe(false);
       setViewSafe("card");
+      trackSilent("heaven_note");
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
       let message = "生成失败，请稍后再试";
@@ -782,6 +784,7 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
           setPreviewMode("share");
           setPreviewUrl(dataUrl);
           setActionHint("已打开系统分享；也可长按预览图保存");
+          trackSilent("share_save");
           return;
         } catch (err) {
           if (
@@ -813,6 +816,7 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
             ? "长按图片保存；文案已复制"
             : "长按下方图片即可保存到相册",
       );
+      trackSilent("share_save");
     } catch (err) {
       console.error("[heaven-note] save failed", err);
       // 不清空 record / 不关卡片，只提示截屏

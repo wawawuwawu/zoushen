@@ -11,6 +11,7 @@ import {
   applyChuchiaoUrlUnlock,
   writeChuchiaoDevMode,
 } from "@/lib/chuchiaoDevMode";
+import { trackSilent, trackVisitOncePerSession } from "@/lib/statsClient";
 
 export default function HomePage() {
   const [mode, setMode] = useState<HomeMode>("guanwu");
@@ -25,7 +26,12 @@ export default function HomePage() {
     writeChuchiaoDevMode(true);
   }, []);
 
+  useEffect(() => {
+    trackVisitOncePerSession();
+  }, []);
+
   function enterChuchiao() {
+    trackSilent("chuchiao_enter");
     setMode("chuchiao");
   }
 

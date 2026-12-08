@@ -26,6 +26,7 @@ import {
 import { fileToDataUrl, formatHistoryTime } from "@/lib/historyDb";
 import type { SubjectBox } from "@/lib/portraitFocus";
 import { shareOrPreviewGodCodex } from "@/lib/shareGodCodex";
+import { trackSilent } from "@/lib/statsClient";
 
 const RECOGNIZE_TIMEOUT_MS = 55_000;
 
@@ -285,6 +286,7 @@ function RecognizeGodScreenInner() {
       } else if (mode.mode === "cancelled") {
         setShareHint("已取消系统分享；可长按预览图保存");
       }
+      trackSilent("share_save");
     } catch (err) {
       console.error("[recognize-god] share failed", err);
       // 绝不重置 phase/result
