@@ -59,13 +59,13 @@ export function ChuchiaoTeaser({
 
   return (
     <div
-      className="fixed inset-0 z-[55] flex items-center justify-center bg-[rgba(30,58,95,0.38)] px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
+      className="chuchiao-teaser fixed inset-0 z-[55] flex items-center justify-center bg-[rgba(30,58,95,0.38)] px-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-xs border border-[rgba(255,229,102,0.75)] bg-white px-5 py-6 shadow-[0_12px_28px_rgba(30,58,95,0.18)]"
+        className="chuchiao-teaser__panel relative box-border w-full min-w-0 max-w-[20rem] border border-[rgba(255,229,102,0.75)] bg-white px-5 py-6 shadow-[0_12px_28px_rgba(30,58,95,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div

@@ -615,6 +615,35 @@ nextjs-portal {
   color: var(--zs-accent-ink);
 }
 
+/* —— 识神主屏：手机竖屏撑满可用宽，避免白卡被挤成窄条 —— */
+.recognize-god-page {
+  width: 100%;
+  max-width: 28rem;
+  margin-inline: auto;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .recognize-god-page {
+    max-width: 100%;
+  }
+
+  .chuchiao-teaser {
+    width: 100vw;
+    max-width: 100%;
+  }
+
+  .chuchiao-teaser__panel {
+    width: 100%;
+    max-width: none;
+  }
+
+  .god-codex-card {
+    max-width: 100%;
+  }
+}
+
 /* —— 识神拍照区：虚线简笔画神像提示 —— */
 @keyframes god-sketch-float {
   0%,
@@ -1935,6 +1964,40 @@ nextjs-portal {
   white-space: nowrap;
 }
 
+/* 抽取层：贴底全宽底板，避免手机竖屏被祖先裁成左侧白窄条 */
+.heaven-note-capture {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: 100%;
+  min-height: 100dvh;
+  padding: max(0.75rem, env(safe-area-inset-top))
+    max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: rgba(44, 38, 33, 0.28);
+  overscroll-behavior: contain;
+}
+
+.heaven-note-capture__panel {
+  width: 100%;
+  max-width: 28rem;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 229, 102, 0.55);
+  background: #ffffff;
+  padding: 1.25rem 1.25rem 1.15rem;
+  box-shadow: 0 12px 32px rgba(30, 58, 95, 0.18);
+}
+
 /* 弹层：真正视口居中，内容过高时可滚动，勿被旧偏移顶出底边 */
 .heaven-note-modal {
   position: fixed;
@@ -1944,8 +2007,13 @@ nextjs-portal {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: max(0.75rem, env(safe-area-inset-top)) 1.25rem
-    max(1rem, env(safe-area-inset-bottom));
+  width: 100vw;
+  max-width: 100%;
+  min-height: 100dvh;
+  padding: max(0.75rem, env(safe-area-inset-top))
+    max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -1958,10 +2026,29 @@ nextjs-portal {
   max-width: 24rem;
   max-height: min(92dvh, 920px);
   margin: auto;
+  flex: 0 1 auto;
+  box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   min-height: 0;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .heaven-note-capture__panel,
+  .heaven-note-modal__panel {
+    width: 100%;
+    max-width: none;
+  }
+
+  .heaven-note-modal {
+    align-items: flex-end;
+  }
+
+  .heaven-note-modal__panel {
+    max-height: min(88dvh, 920px);
+  }
 }
 
 /* 小纸条手账卡：暖底 + 手绘框 + 轻微倾斜，勿厚重黑框 */
@@ -2184,16 +2271,30 @@ nextjs-portal {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: 1.25rem;
+  width: 100vw;
+  max-width: 100%;
+  min-height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top))
+    max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
   background: rgba(28, 24, 20, 0.88);
 }
 
 .heaven-note-preview__panel {
   width: 100%;
   max-width: 24rem;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+@media (max-width: 767px) {
+  .heaven-note-preview__panel {
+    max-width: none;
+  }
 }
 
 .heaven-note-preview__title {

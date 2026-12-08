@@ -15,8 +15,9 @@ import { callChatCompletions } from "@/lib/openaiCompatibleClient";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const VISION_TIMEOUT_MS = 25_000;
-const WRITE_TIMEOUT_MS = 30_000;
+/** 看图 + 写签合计须落在 maxDuration 内；前端 fetch 约 55s */
+const VISION_TIMEOUT_MS = 32_000;
+const WRITE_TIMEOUT_MS = 22_000;
 
 const JSON_OUTPUT_LOCK = `
 只输出一个 JSON 对象，不要 Markdown，不要代码围栏，不要前后说明。

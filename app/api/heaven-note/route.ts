@@ -13,7 +13,7 @@ import { callChatCompletions } from "@/lib/openaiCompatibleClient";
 import { localDateKey } from "@/lib/heavenNoteStorage";
 
 export const runtime = "nodejs";
-export const maxDuration = 45;
+export const maxDuration = 60;
 
 const VISION_TIMEOUT_MS = 30_000;
 

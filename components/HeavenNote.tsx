@@ -7,7 +7,9 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { toPng } from "html-to-image";
 import {
   resolveHeavenNotePeriod,
@@ -117,6 +119,14 @@ function snapToEdge(
 type HeavenNoteProps = {
   visible?: boolean;
 };
+
+/** 挂到 body，避开页面 overflow:hidden / max-w 祖先把 fixed 弹层挤成窄条 */
+function BodyPortal({ children }: { children: ReactNode }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted || typeof document === "undefined") return null;
+  return createPortal(children, document.body);
+}
 
 export function HeavenNote({ visible = true }: HeavenNoteProps) {
   const [view, setView] = useState<View>("closed");
@@ -376,7 +386,8 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
       // 小纸条保留横屏原比例，不做 3:4 竖裁
       const compressed = await compressImageToJpeg(raw, {
         portraitCover: false,
-        maxSide: 960,
+        maxSide: 1024,
+        quality: 0.7,
       });
       if (requestId !== requestIdRef.current) return;
 
@@ -389,10 +400,18 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
       formData.append("photo", compressed, "note.jpg");
       formData.append("period", period);
 
-      const response = await fetch("/api/heaven-note", {
-        method: "POST",
-        body: formData,
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 55_000);
+      let response: Response;
+      try {
+        response = await fetch("/api/heaven-note", {
+          method: "POST",
+          body: formData,
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
       if (requestId !== requestIdRef.current) return;
 
       step = "解析结果";
@@ -445,8 +464,15 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
       setViewSafe("card");
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
-      const message =
-        err instanceof Error ? err.message : "生成失败，请稍后再试";
+      let message = "生成失败，请稍后再试";
+      if (
+        (err instanceof DOMException && err.name === "AbortError") ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
+        message = "请求超时，请稍后重试";
+      } else if (err instanceof Error && err.message) {
+        message = err.message;
+      }
       setBusySafe(false);
       setError(`【${step}】${message}`);
       // 失败绝不写 localStorage，也不关闭弹层
@@ -716,14 +742,15 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
       ) : null}
 
       {view === "capture" || view === "loading" ? (
+        <BodyPortal>
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2C2621]/28 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          className="heaven-note-capture"
           role="dialog"
           aria-modal="true"
           aria-label="抽取小纸条"
         >
           <div
-            className="w-full max-w-md border border-[rgba(255,229,102,0.55)] bg-white px-5 py-5 shadow-[0_12px_32px_rgba(30,58,95,0.18)]"
+            className="heaven-note-capture__panel"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -804,9 +831,11 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
             ) : null}
           </div>
         </div>
+        </BodyPortal>
       ) : null}
 
       {view === "card" && record ? (
+        <BodyPortal>
         <div
           className="heaven-note-modal"
           role="dialog"
@@ -912,9 +941,11 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
             </p>
           </div>
         </div>
+        </BodyPortal>
       ) : null}
 
       {previewUrl ? (
+        <BodyPortal>
         <div
           className="heaven-note-preview"
           onClick={() => {
@@ -945,6 +976,7 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
             </button>
           </div>
         </div>
+        </BodyPortal>
       ) : null}
     </>
   );

@@ -20,7 +20,7 @@ import { fileToDataUrl, formatHistoryTime } from "@/lib/historyDb";
 import type { SubjectBox } from "@/lib/portraitFocus";
 import { shareOrPreviewGodCodex } from "@/lib/shareGodCodex";
 
-const RECOGNIZE_TIMEOUT_MS = 40_000;
+const RECOGNIZE_TIMEOUT_MS = 55_000;
 
 type Phase = "idle" | "loading" | "result";
 type Screen = "main" | "history";
@@ -89,7 +89,10 @@ export function RecognizeGodScreen() {
     setError(null);
     setCompressing(true);
     try {
-      const compressed = await compressImageToJpeg(file);
+      const compressed = await compressImageToJpeg(file, {
+        maxSide: 1024,
+        quality: 0.7,
+      });
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       const url = URL.createObjectURL(compressed);
       setPreviewUrl(url);
@@ -247,11 +250,11 @@ export function RecognizeGodScreen() {
   function SharePreviewOverlay() {
     if (!sharePreviewUrl) return null;
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-transparent px-4 pt-10 pb-8">
+      <div className="fixed inset-0 z-50 flex w-full max-w-[100vw] flex-col bg-[rgba(30,58,95,0.35)] px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
         <p className="mb-5 px-2 text-center text-[14px] leading-6 tracking-[0.08em] text-[var(--zs-ink-soft)]">
           若系统分享菜单未弹出，可长按下方图片保存到相册
         </p>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 w-full flex-1 overflow-auto">
           <img
             src={sharePreviewUrl}
             alt="图鉴预览"
@@ -261,7 +264,7 @@ export function RecognizeGodScreen() {
         <button
           type="button"
           onClick={() => setSharePreviewUrl(null)}
-          className="mt-4 border border-[rgba(255,255,255,0.45)] bg-[var(--zs-accent)] py-2.5 text-[14px] tracking-[0.22em] text-[var(--zs-accent-ink)]"
+          className="mt-4 w-full border border-[rgba(255,255,255,0.45)] bg-[var(--zs-accent)] py-2.5 text-[14px] tracking-[0.22em] text-[var(--zs-accent-ink)]"
         >
           关闭
         </button>
@@ -272,7 +275,7 @@ export function RecognizeGodScreen() {
   if (screen === "history") {
     return (
       <>
-        <main className="relative mx-auto flex min-h-full w-full max-w-md flex-col bg-transparent px-4 pt-14 pb-10">
+        <main className="recognize-god-page relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-transparent px-4 pt-14 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
           <div className="mb-6 flex items-center justify-between">
             <button
               type="button"
@@ -407,7 +410,7 @@ export function RecognizeGodScreen() {
 
   if (phase === "loading") {
     return (
-      <main className="relative mx-auto flex h-full max-h-full w-full max-w-md flex-col items-center justify-center overflow-hidden bg-transparent px-6">
+      <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col items-center justify-center overflow-hidden bg-transparent px-6">
         <p className="max-w-[16rem] text-center text-[14px] leading-[1.75] tracking-[0.12em] text-[var(--zs-ink)]">
           正在拨开烟火气，辨认真身……
         </p>
@@ -432,7 +435,7 @@ export function RecognizeGodScreen() {
 
     return (
       <>
-        <main className="relative mx-auto flex h-full max-h-full w-full max-w-md flex-col overflow-x-hidden overflow-y-auto bg-transparent px-4 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col overflow-x-hidden overflow-y-auto bg-transparent px-4 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() => void openHistory()}
@@ -440,12 +443,12 @@ export function RecognizeGodScreen() {
           >
             图鉴{historyCount > 0 ? ` · ${historyCount}` : ""}
           </button>
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden pt-12">
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden pt-12">
             <GodCodexCard
               ref={resultCardRef}
               motion="live"
               data={cardData}
-              className="w-full max-w-[390px] shrink-0"
+              className="w-full max-w-[min(100%,390px)] shrink-0"
             />
           </div>
           <div className="god-codex-actions mt-3 grid shrink-0 grid-cols-2 gap-2.5">
@@ -472,7 +475,7 @@ export function RecognizeGodScreen() {
   }
 
   return (
-    <main className="relative mx-auto flex h-full max-h-full w-full max-w-md flex-col overflow-hidden bg-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col overflow-hidden bg-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <button
         type="button"
         onClick={() => void openHistory()}
@@ -481,15 +484,15 @@ export function RecognizeGodScreen() {
         图鉴{historyCount > 0 ? ` · ${historyCount}` : ""}
       </button>
 
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-2 pt-14">
-        <p className="zs-kai mx-auto mb-5 max-w-[18rem] text-center text-[16px] leading-[1.75] tracking-[0.08em] text-[var(--zs-ink)]">
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center px-2 pt-14">
+        <p className="zs-kai mx-auto mb-5 max-w-[18rem] px-1 text-center text-[16px] leading-[1.75] tracking-[0.08em] text-[var(--zs-ink)]">
           拍一张人物或动物
           <br />
           识别ta体内住着哪尊烟火神明
         </p>
 
         {previewUrl ? (
-          <div className="relative aspect-[3/4] w-[58%] max-w-[12rem] overflow-hidden rounded-lg border border-[rgba(255,255,255,0.55)]">
+          <div className="relative aspect-[3/4] w-[min(58%,12rem)] max-w-full overflow-hidden rounded-lg border border-[rgba(255,255,255,0.55)]">
             <img
               src={previewUrl}
               alt=""

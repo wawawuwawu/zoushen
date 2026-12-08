@@ -3,8 +3,9 @@
  * 用于系统相机 / 相册选图（无 getUserMedia 实时流时同样适用）。
  */
 
-const MAX_IMAGE_SIDE = 768;
-const JPEG_QUALITY = 0.75;
+/** 长边上线：兼顾豆包看图清晰度与 Vercel 上传体积 */
+const MAX_IMAGE_SIDE = 1024;
+const JPEG_QUALITY = 0.7;
 /** 竖屏成片比例：宽 / 高 = 3 / 4 */
 const PORTRAIT_RATIO = 3 / 4;
 
@@ -158,12 +159,14 @@ function portraitCoverRect(sw: number, sh: number) {
 async function canvasToJpegFile(
   canvas: HTMLCanvasElement | OffscreenCanvas,
   fileName: string,
+  quality = JPEG_QUALITY,
 ): Promise<File> {
+  const q = Math.min(1, Math.max(0.4, quality));
   const blob =
     "convertToBlob" in canvas
       ? await canvas.convertToBlob({
           type: "image/jpeg",
-          quality: JPEG_QUALITY,
+          quality: q,
         })
       : await new Promise<Blob>((resolve, reject) => {
           (canvas as HTMLCanvasElement).toBlob(
@@ -172,7 +175,7 @@ async function canvasToJpegFile(
               else reject(new Error("图片压缩失败"));
             },
             "image/jpeg",
-            JPEG_QUALITY,
+            q,
           );
         });
 
@@ -186,6 +189,8 @@ export type CompressImageOptions = {
   /** 默认 true：竖屏 3:4 cover（三张牌/识神）；小纸条传 false 保留横屏原比例 */
   portraitCover?: boolean;
   maxSide?: number;
+  /** JPEG 质量，默认 0.7 */
+  quality?: number;
 };
 
 /**
@@ -197,6 +202,7 @@ export async function compressImageToJpeg(
 ): Promise<File> {
   const portraitCover = options.portraitCover !== false;
   const maxSide = options.maxSide ?? MAX_IMAGE_SIDE;
+  const quality = options.quality ?? JPEG_QUALITY;
   await yieldToMain();
   const outName = `${(file.name.replace(/\.[^.]+$/, "") || "photo").slice(0, 40)}.jpg`;
 
@@ -299,7 +305,7 @@ export async function compressImageToJpeg(
       upright.close();
     }
 
-    return await canvasToJpegFile(out, outName);
+    return await canvasToJpegFile(out, outName, quality);
   } catch {
     // 兜底：尽量正立缩放，不做裁切也比横着好
     try {
@@ -310,7 +316,7 @@ export async function compressImageToJpeg(
         orientation >= 5 ? image.naturalHeight : image.naturalWidth;
       const oh =
         orientation >= 5 ? image.naturalWidth : image.naturalHeight;
-      const scale = Math.min(1, 640 / Math.max(ow, oh));
+      const scale = Math.min(1, maxSide / Math.max(ow, oh));
       const tw = Math.max(1, Math.round(ow * scale));
       const th = Math.max(1, Math.round(oh * scale));
       const canvas = document.createElement("canvas");
@@ -333,7 +339,7 @@ export async function compressImageToJpeg(
         orientation,
       );
       ctx.drawImage(full, 0, 0, tw, th);
-      return await canvasToJpegFile(canvas, outName);
+      return await canvasToJpegFile(canvas, outName, quality);
     } catch {
       return file;
     }
