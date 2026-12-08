@@ -3,6 +3,10 @@
 import { forwardRef } from "react";
 import { formatHistoryTime } from "@/lib/historyDb";
 import { parseOracleLayers } from "@/lib/oracleLayers";
+import {
+  modelMarkLabel,
+  providerToModelMark,
+} from "@/lib/modelMark";
 
 export type OracleCardData = {
   /** 兼容旧签字段；新版可为空 */
@@ -15,6 +19,8 @@ export type OracleCardData = {
   detail: string;
   oracle: string;
   images: string[];
+  /** gemini / doubao / local / openai — 页脚极浅暗标 */
+  provider?: string;
 };
 
 type OracleCardProps = {
@@ -171,8 +177,21 @@ export const OracleCard = forwardRef<HTMLDivElement, OracleCardProps>(
             </div>
           ) : null}
 
-          <p className="mt-3 text-center text-[10px] tracking-[0.28em] text-[#7D7060]/70">
-            走神 · 神藏身边
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] tracking-[0.28em] text-[#7D7060]/70">
+            <span>走神 · 神藏身边</span>
+            {(() => {
+              const mark = providerToModelMark(data.provider);
+              if (!mark) return null;
+              return (
+                <span
+                  className="oracle-model-mark"
+                  title={modelMarkLabel(mark)}
+                  aria-label={`生成：${modelMarkLabel(mark)}`}
+                >
+                  · {mark}
+                </span>
+              );
+            })()}
           </p>
         </div>
       </div>

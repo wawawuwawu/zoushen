@@ -444,18 +444,35 @@ export async function POST(request: Request) {
     const doubaoVision = "error" in visionConfig ? null : visionConfig;
     const doubaoWrite = "error" in writeConfig ? null : writeConfig;
 
-    const withProvider = (payload: DivineResult, meta: ProviderRunMeta) => {
+    const withProvider = (
+      payload: DivineResult,
+      meta: ProviderRunMeta,
+      path: "oneshot" | "two-step",
+    ) => {
+      const durationMs = Date.now() - routeStartedAt;
+      const provider =
+        meta.provider === "gemini" ||
+        meta.provider === "doubao" ||
+        meta.provider === "openai"
+          ? meta.provider
+          : String(meta.provider || "doubao");
       if (meta.fallbackFrom && meta.fallbackReason) {
         console.log(
-          `[divine] 最终结果 provider=${meta.provider} model=${meta.model}` +
-            `（${meta.fallbackFrom} 失败后回退，原因：${meta.fallbackReason}）`,
+          `[divine] DONE path=${path} provider=${provider} model=${meta.model}` +
+            ` durationMs=${durationMs}` +
+            `（由 ${meta.fallbackFrom} 失败后回退，原因：${meta.fallbackReason}）`,
         );
       } else {
         console.log(
-          `[divine] 最终结果 provider=${meta.provider} model=${meta.model}`,
+          `[divine] DONE path=${path} provider=${provider} model=${meta.model}` +
+            ` durationMs=${durationMs}`,
         );
       }
-      return { ...payload, provider: meta.provider };
+      return {
+        ...payload,
+        provider,
+        durationMs,
+      };
     };
 
     // 1) 优先 Gemini（或 OpenAI）单次看图写签；失败/429/超时再豆包 oneshot
@@ -477,8 +494,12 @@ export async function POST(request: Request) {
         });
         text = oneshot.value;
         const oneshotMs = Date.now() - oneshotStartedAt;
-        console.info(`[divine] oneshot 耗时 ${oneshotMs}ms`);
-        return NextResponse.json(withProvider(extractJson(text), oneshot.meta));
+        console.info(
+          `[divine] oneshot 耗时 ${oneshotMs}ms provider=${oneshot.meta.provider}`,
+        );
+        return NextResponse.json(
+          withProvider(extractJson(text), oneshot.meta, "oneshot"),
+        );
       } catch (oneshotError) {
         console.warn(
           "[divine] oneshot 失败，回退两步看图+写签",
@@ -546,16 +567,22 @@ export async function POST(request: Request) {
       });
       text = writeRun.value;
       const writeMs = Date.now() - writeStartedAt;
-      console.info(`[divine] 写签耗时 ${writeMs}ms`);
-      console.info(`[divine] 合计 ${visionMs + writeMs}ms`);
-      return NextResponse.json(withProvider(extractJson(text), writeRun.meta));
+      console.info(
+        `[divine] 写签耗时 ${writeMs}ms provider=${writeRun.meta.provider}`,
+      );
+      console.info(
+        `[divine] 两步合计 ${visionMs + writeMs}ms（看图=${visionRun.meta.provider} 写签=${writeRun.meta.provider}）`,
+      );
+      return NextResponse.json(
+        withProvider(extractJson(text), writeRun.meta, "two-step"),
+      );
     } catch (error) {
       if (text) console.error("[divine] 原始 content（最终失败）:\n", text);
       throw error;
     }
   } catch (error) {
     const message = formatCaughtError(error) || "接收指引失败，请稍后再试";
-    console.error("[divine]", message, error);
+    console.error("[divine] FAIL", message, error);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

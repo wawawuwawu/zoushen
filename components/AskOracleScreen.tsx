@@ -21,6 +21,11 @@ import { parseOracleLayers } from "@/lib/oracleLayers";
 import { shareOrPreviewOracleCard } from "@/lib/shareOracle";
 import { splashUrl, WAIT_SPLASH_SRC } from "@/lib/splashPool";
 import { trackSilent } from "@/lib/statsClient";
+import { buildLocalDivineFallback } from "@/lib/localDivineFallback";
+import {
+  modelMarkLabel,
+  providerToModelMark,
+} from "@/lib/modelMark";
 
 const MAX_OFFERINGS = 3;
 /** 略短于 Vercel maxDuration=60 */
@@ -52,6 +57,8 @@ type DivineResult = {
   subtitle?: string;
   oracle: string;
   detail: string;
+  /** gemini / doubao / local / openai */
+  provider?: string;
 };
 
 type Phase = "idle" | "loading" | "result";
@@ -290,8 +297,11 @@ export function AskOracleScreen({
       window.setTimeout(() => setWaitStatus(step.text), step.afterMs),
     );
 
+    /** 默认必须走真实 /api/divine；只有彻底失败才本地兜底 */
+    let usedLocalFallback = false;
+    let apiErrorMessage = "";
+
     try {
-      // 立刻请求，不等待动画播完
       const formData = new FormData();
       formData.append("question", question.trim());
       saveAskMemory(question.trim());
@@ -299,6 +309,9 @@ export function AskOracleScreen({
         formData.append("photos", item.file, `photo-${index + 1}.jpg`);
       });
 
+      console.info(
+        `[divine] 开始请求 /api/divine photos=${orderedOfferings.length}`,
+      );
       const response = await fetch("/api/divine", {
         method: "POST",
         body: formData,
@@ -325,6 +338,14 @@ export function AskOracleScreen({
         throw new Error("指引格式不完整");
       }
 
+      const provider =
+        typeof data.provider === "string" && data.provider.trim()
+          ? data.provider.trim()
+          : "doubao";
+      console.info(
+        `[divine] /api/divine 成功 provider=${provider} elapsed=${Date.now() - startedAt}ms`,
+      );
+
       const createdAt = Date.now();
       const images = await Promise.all(
         orderedOfferings.map((item) => fileToDataUrl(item.file)),
@@ -342,6 +363,7 @@ export function AskOracleScreen({
         subtitle: data.subtitle?.trim() || undefined,
         oracle: data.oracle,
         detail: data.detail,
+        provider,
       });
       setResultCreatedAt(createdAt);
       setResultImages(images);
@@ -358,26 +380,81 @@ export function AskOracleScreen({
           subtitle: data.subtitle?.trim() || undefined,
           detail: data.detail,
           oracle: data.oracle,
+          provider,
         });
         await refreshHistoryCount();
       } catch (saveError) {
         console.error("[history]", saveError);
       }
     } catch (err) {
-      let message = "接收指引失败";
       if (
         (err instanceof DOMException && err.name === "AbortError") ||
         (err instanceof Error && err.name === "AbortError")
       ) {
-        message = `请求超时（${DIVINE_TIMEOUT_MS / 1000}秒），请稍后重试`;
+        apiErrorMessage = `请求超时（${DIVINE_TIMEOUT_MS / 1000}秒）`;
       } else if (err instanceof Error) {
-        message = err.message;
+        apiErrorMessage = err.message;
+      } else {
+        apiErrorMessage = "接收指引失败";
       }
-      setError(message);
-      setPhase("idle");
+      console.warn(
+        `[divine] /api/divine 失败，启用本地兜底签：${apiErrorMessage}`,
+      );
+      usedLocalFallback = true;
+
+      const fallback = buildLocalDivineFallback(question.trim());
+      const createdAt = Date.now();
+      let images: string[] = [];
+      try {
+        images = await Promise.all(
+          orderedOfferings.map((item) => fileToDataUrl(item.file)),
+        );
+      } catch {
+        images = [];
+      }
+
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < WAIT_MIN_MS) {
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, WAIT_MIN_MS - elapsed);
+        });
+      }
+
+      setResult({
+        keyword: fallback.keyword,
+        subtitle: fallback.subtitle,
+        oracle: fallback.oracle,
+        detail: fallback.detail,
+        provider: "local",
+      });
+      setResultCreatedAt(createdAt);
+      setResultImages(images);
+      setError(`天意线路不稳（${apiErrorMessage}），已用本地轻签 · L`);
+      setPhase("result");
+      trackSilent("divine_success");
+
+      try {
+        await addHistoryRecord({
+          createdAt,
+          deity: "",
+          question: question.trim(),
+          images,
+          keyword: fallback.keyword,
+          subtitle: fallback.subtitle,
+          detail: fallback.detail,
+          oracle: fallback.oracle,
+          provider: "local",
+        });
+        await refreshHistoryCount();
+      } catch (saveError) {
+        console.error("[history]", saveError);
+      }
     } finally {
       window.clearTimeout(timeoutId);
       statusTimers.forEach((id) => window.clearTimeout(id));
+      if (usedLocalFallback) {
+        console.info("[divine] 本轮结果 provider=local（fallback）");
+      }
     }
   }
 
@@ -520,6 +597,7 @@ export function AskOracleScreen({
                             detail: record.detail,
                             oracle: record.oracle,
                             images: record.images,
+                            provider: record.provider,
                           }}
                         />
                         <div className="mt-4 flex items-center justify-between gap-3">
@@ -536,6 +614,7 @@ export function AskOracleScreen({
                                 detail: record.detail,
                                 oracle: record.oracle,
                                 images: record.images,
+                                provider: record.provider,
                               })
                             }
                             className="text-[12px] tracking-[0.12em] text-[var(--zs-ink-soft)] transition active:opacity-70 disabled:opacity-40"
@@ -595,10 +674,12 @@ export function AskOracleScreen({
       detail: result.detail,
       oracle: result.oracle,
       images: resultImages,
+      provider: result.provider,
     };
     const layers = parseOracleLayers(result.detail, result.oracle);
     const sealText = displayKeyword(result.keyword);
     const subtitle = (result.subtitle || "").trim();
+    const resultMark = providerToModelMark(result.provider);
 
     return (
       <>
@@ -613,8 +694,18 @@ export function AskOracleScreen({
               >
                 旧签{historyCount > 0 ? ` · ${historyCount}` : ""}
               </button>
-              <p className="mt-1 text-[12px] tracking-[0.06em] text-[var(--zs-ink-mute)]">
-                {formatHistoryTime(resultCreatedAt)}
+              <p className="mt-1 flex items-center gap-1.5 text-[12px] tracking-[0.06em] text-[var(--zs-ink-mute)]">
+                <span>{formatHistoryTime(resultCreatedAt)}</span>
+                {resultMark ? (
+                  <span
+                    className="oracle-model-mark"
+                    style={{ color: "rgba(255,255,255,0.42)" }}
+                    title={modelMarkLabel(resultMark)}
+                    aria-label={`生成：${modelMarkLabel(resultMark)}`}
+                  >
+                    · {resultMark}
+                  </span>
+                ) : null}
               </p>
             </div>
             <div className="flex max-h-[110px] shrink-0 items-start gap-2 overflow-hidden zs-pixel">
@@ -714,6 +805,19 @@ export function AskOracleScreen({
                 ))}
               </div>
             ) : null}
+
+            <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[10px] tracking-[0.28em] text-[#7D7060]/70">
+              <span>走神 · 神藏身边</span>
+              {resultMark ? (
+                <span
+                  className="oracle-model-mark"
+                  title={modelMarkLabel(resultMark)}
+                  aria-label={`生成：${modelMarkLabel(resultMark)}`}
+                >
+                  · {resultMark}
+                </span>
+              ) : null}
+            </p>
           </div>
 
         </main>

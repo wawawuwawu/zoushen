@@ -13,6 +13,8 @@ export type HistoryRecord = {
   subtitle?: string;
   detail: string;
   oracle: string;
+  /** gemini / doubao / local / openai；旧签可能缺失 */
+  provider?: string;
 };
 
 function openDb(): Promise<IDBDatabase> {
@@ -63,6 +65,9 @@ export async function addHistoryRecord(
   };
   if (record.subtitle?.trim()) {
     full.subtitle = record.subtitle.trim();
+  }
+  if (record.provider?.trim()) {
+    full.provider = record.provider.trim();
   }
 
   await requestToPromise(

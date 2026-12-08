@@ -3108,3 +3108,11 @@ nextjs-portal {
   object-fit: cover;
   border-radius: 4px;
 }
+
+/* 模型暗标：极浅，不抢签文 */
+.oracle-model-mark {
+  letter-spacing: 0.12em;
+  color: rgba(125, 112, 96, 0.38);
+  font-size: 9px;
+  user-select: none;
+}
