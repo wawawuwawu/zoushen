@@ -297,15 +297,15 @@ body {
   z-index: 6;
   width: min(88vw, 24rem);
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: 0.7rem 1.05rem;
   transform: translateX(-50%);
   border: 1px solid rgba(255, 229, 102, 0.4);
-  border-radius: 16px;
+  border-radius: 999px;
   background: rgba(30, 29, 27, 0.72);
   color: rgba(255, 255, 255, 0.96);
   font-family: var(--zs-font-pixel);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.45;
   letter-spacing: 0.08em;
   text-align: center;
   backdrop-filter: blur(8px);
@@ -313,50 +313,62 @@ body {
   pointer-events: none;
 }
 
-.zs-wait-status__title {
-  margin: 0;
-  color: rgba(255, 255, 255, 0.98);
-  font-size: 14px;
-  line-height: 1.5;
-  letter-spacing: 0.08em;
-}
-
-.zs-wait-status__hint {
-  margin: 0.4rem 0 0;
-  color: rgba(255, 229, 102, 0.92);
-  font-size: 12px;
-  line-height: 1.45;
-  letter-spacing: 0.1em;
+.zs-wait-status--single {
+  min-height: 2.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .divine-wait-status--centered {
   width: min(88vw, 22rem);
   margin: 0 auto;
-  padding: 0.85rem 1rem;
+  padding: 0.75rem 1.05rem;
   border: 1px solid rgba(255, 229, 102, 0.45);
-  border-radius: 16px;
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.55);
   text-align: center;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
 
-.divine-wait-status--centered .divine-wait-status__title {
-  margin: 0;
-  color: var(--zs-ink);
-  font-family: var(--zs-font-pixel);
-  font-size: 14px;
-  line-height: 1.55;
-  letter-spacing: 0.08em;
+.divine-wait-status--single {
+  min-height: 2.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.divine-wait-status--centered .divine-wait-status__hint {
-  margin: 0.4rem 0 0;
-  color: var(--zs-accent);
+.divine-wait-status__line {
+  margin: 0;
+  max-width: 100%;
   font-family: var(--zs-font-pixel);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.45;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(4px);
+  transition-property: opacity, transform;
+  transition-timing-function: ease;
+}
+
+.divine-wait-status__line.is-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.divine-wait-status__line.is-out {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+.divine-wait-status__line--light {
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.divine-wait-status__line--ink {
+  color: var(--zs-ink);
 }
 
 /* 第六幕结果页布局已内联在 AskOracleScreen；此处不再撑高占位 */
