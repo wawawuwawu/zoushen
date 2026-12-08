@@ -3,9 +3,9 @@ const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
 const DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3";
 const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_OPENAI_MODEL = "gpt-4o";
-/** Google OpenAI-compatible endpoint（chat/completions + 看图） */
+/** Google 原生 generateContent 根路径（非 OpenAI 兼容） */
 const DEFAULT_GEMINI_BASE_URL =
-  "https://generativelanguage.googleapis.com/v1beta/openai";
+  "https://generativelanguage.googleapis.com/v1beta";
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
 export type AiConfig = {
@@ -13,6 +13,8 @@ export type AiConfig = {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** 运行时写入：Gemini 模型链实际命中的模型名 */
+  resolvedModel?: string;
 };
 
 /**

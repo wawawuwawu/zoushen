@@ -5,7 +5,10 @@ import {
   resolvePreferredExternalConfig,
   type AiConfig,
 } from "@/lib/aiConfig";
-import { runWithPreferredProvider } from "@/lib/aiProvider";
+import {
+  runWithPreferredProvider,
+  type ProviderRunMeta,
+} from "@/lib/aiProvider";
 import { describeThreeFrames, type FrameImage } from "@/lib/doubaoVision";
 import {
   buildSystemPrompt,
@@ -441,12 +444,26 @@ export async function POST(request: Request) {
     const doubaoVision = "error" in visionConfig ? null : visionConfig;
     const doubaoWrite = "error" in writeConfig ? null : writeConfig;
 
+    const withProvider = (payload: DivineResult, meta: ProviderRunMeta) => {
+      if (meta.fallbackFrom && meta.fallbackReason) {
+        console.log(
+          `[divine] 最终结果 provider=${meta.provider} model=${meta.model}` +
+            `（${meta.fallbackFrom} 失败后回退，原因：${meta.fallbackReason}）`,
+        );
+      } else {
+        console.log(
+          `[divine] 最终结果 provider=${meta.provider} model=${meta.model}`,
+        );
+      }
+      return { ...payload, provider: meta.provider };
+    };
+
     // 1) 优先 Gemini（或 OpenAI）单次看图写签；失败/429/超时再豆包 oneshot
     const oneshotFallback = doubaoVision ?? preferredConfig;
     if (oneshotFallback) {
       try {
         const oneshotStartedAt = Date.now();
-        text = await runWithPreferredProvider({
+        const oneshot = await runWithPreferredProvider({
           label: "divine/oneshot",
           preferred: preferredConfig,
           fallback: oneshotFallback,
@@ -458,9 +475,10 @@ export async function POST(request: Request) {
               timeoutMs: ONESHOT_TIMEOUT_MS,
             }),
         });
+        text = oneshot.value;
         const oneshotMs = Date.now() - oneshotStartedAt;
         console.info(`[divine] oneshot 耗时 ${oneshotMs}ms`);
-        return NextResponse.json(extractJson(text));
+        return NextResponse.json(withProvider(extractJson(text), oneshot.meta));
       } catch (oneshotError) {
         console.warn(
           "[divine] oneshot 失败，回退两步看图+写签",
@@ -482,7 +500,7 @@ export async function POST(request: Request) {
 
     console.info("[divine] fallback step1 看图…");
     const visionStartedAt = Date.now();
-    const frames = await runWithPreferredProvider({
+    const visionRun = await runWithPreferredProvider({
       label: "divine/vision",
       preferred: preferredConfig,
       fallback: visionFallback,
@@ -496,8 +514,9 @@ export async function POST(request: Request) {
           ),
         }),
     });
+    const frames = visionRun.value;
     const visionMs = Date.now() - visionStartedAt;
-    console.info(`[divine] 看图耗时 ${visionMs}ms`);
+    console.info(`[divine] 看图耗时 ${visionMs}ms provider=${visionRun.meta.provider}`);
     console.info("[divine] step1 frames:", frames);
 
     const writeTimeoutMs = Math.min(
@@ -510,7 +529,7 @@ export async function POST(request: Request) {
     const systemPrompt = `${buildSystemPrompt(question)}\n${JSON_OUTPUT_LOCK}`;
     try {
       const writeStartedAt = Date.now();
-      text = await runWithPreferredProvider({
+      const writeRun = await runWithPreferredProvider({
         label: "divine/write",
         preferred: preferredConfig,
         fallback: writeFallback,
@@ -525,10 +544,11 @@ export async function POST(request: Request) {
             jsonMode: true,
           }),
       });
+      text = writeRun.value;
       const writeMs = Date.now() - writeStartedAt;
       console.info(`[divine] 写签耗时 ${writeMs}ms`);
       console.info(`[divine] 合计 ${visionMs + writeMs}ms`);
-      return NextResponse.json(extractJson(text));
+      return NextResponse.json(withProvider(extractJson(text), writeRun.meta));
     } catch (error) {
       if (text) console.error("[divine] 原始 content（最终失败）:\n", text);
       throw error;

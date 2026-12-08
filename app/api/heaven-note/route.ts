@@ -3,7 +3,10 @@ import {
   resolveDoubaoVisionConfig,
   resolvePreferredExternalConfig,
 } from "@/lib/aiConfig";
-import { runWithPreferredProvider } from "@/lib/aiProvider";
+import {
+  runWithPreferredProvider,
+  type ProviderRunMeta,
+} from "@/lib/aiProvider";
 import {
   normalizeBlessingText,
   pickBlessingFallback,
@@ -138,7 +141,7 @@ export async function POST(request: Request) {
 
     console.info(`[heaven-note] 生成小纸条 period=${period}…`);
     const startedAt = Date.now();
-    const text = await runWithPreferredProvider({
+    const run = await runWithPreferredProvider({
       label: "heaven-note",
       preferred: preferredConfig,
       fallback,
@@ -159,9 +162,23 @@ export async function POST(request: Request) {
           jsonMode: true,
         }),
     });
+    const meta: ProviderRunMeta = run.meta;
     console.info(`[heaven-note] 耗时 ${Date.now() - startedAt}ms`);
+    if (meta.fallbackFrom && meta.fallbackReason) {
+      console.log(
+        `[heaven-note] 最终结果 provider=${meta.provider} model=${meta.model}` +
+          `（${meta.fallbackFrom} 失败后回退，原因：${meta.fallbackReason}）`,
+      );
+    } else {
+      console.log(
+        `[heaven-note] 最终结果 provider=${meta.provider} model=${meta.model}`,
+      );
+    }
 
-    return NextResponse.json(extractResult(text, period));
+    return NextResponse.json({
+      ...extractResult(run.value, period),
+      provider: meta.provider,
+    });
   } catch (error) {
     const message = formatCaughtError(error) || "小纸条生成失败，请稍后再试";
     console.error("[heaven-note]", message, error);

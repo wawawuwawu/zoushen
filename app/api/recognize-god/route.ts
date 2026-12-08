@@ -189,7 +189,7 @@ export async function POST(request: Request) {
 
     console.info("[recognize-god] 识神…");
     const startedAt = Date.now();
-    const text = await runWithPreferredProvider({
+    const run = await runWithPreferredProvider({
       label: "recognize-god",
       preferred: preferredConfig,
       fallback,
@@ -211,8 +211,17 @@ export async function POST(request: Request) {
         }),
     });
     console.info(`[recognize-god] 耗时 ${Date.now() - startedAt}ms`);
+    console.log(
+      `[recognize-god] 最终结果 provider=${run.meta.provider} model=${run.meta.model}` +
+        (run.meta.fallbackReason
+          ? `（${run.meta.fallbackFrom} 失败后回退，原因：${run.meta.fallbackReason}）`
+          : ""),
+    );
 
-    return NextResponse.json(extractResult(text));
+    return NextResponse.json({
+      ...extractResult(run.value),
+      provider: run.meta.provider,
+    });
   } catch (error) {
     const message = formatCaughtError(error) || "识神失败，请稍后再试";
     console.error("[recognize-god]", message, error);
