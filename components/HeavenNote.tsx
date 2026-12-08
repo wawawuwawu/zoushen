@@ -1,10 +1,12 @@
 "use client";
 
 import {
+  Component,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
+  type ErrorInfo,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -128,7 +130,57 @@ function BodyPortal({ children }: { children: ReactNode }) {
   return createPortal(children, document.body);
 }
 
-export function HeavenNote({ visible = true }: HeavenNoteProps) {
+type HeavenNoteBoundaryState = { hasError: boolean };
+
+/** 保存/渲染异常兜底，避免整页黑屏白屏 */
+class HeavenNoteErrorBoundary extends Component<
+  { children: ReactNode },
+  HeavenNoteBoundaryState
+> {
+  state: HeavenNoteBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): HeavenNoteBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[heaven-note] render crash", error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <BodyPortal>
+          <div
+            className="heaven-note-preview"
+            role="alert"
+            onClick={() => this.setState({ hasError: false })}
+          >
+            <div
+              className="heaven-note-preview__panel"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="heaven-note-preview__title">小纸条暂时走神了</p>
+              <p className="heaven-note-preview__hint">
+                保存或展示出了点岔子，可改用截屏，或点下方重试
+              </p>
+              <button
+                type="button"
+                className="heaven-note-preview__back"
+                onClick={() => this.setState({ hasError: false })}
+              >
+                重试
+              </button>
+            </div>
+          </div>
+        </BodyPortal>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
   const [view, setView] = useState<View>("closed");
   const [record, setRecord] = useState<HeavenNoteRecord | null>(null);
   const [alreadyDrawn, setAlreadyDrawn] = useState(false);
@@ -1137,5 +1189,13 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
         </BodyPortal>
       ) : null}
     </>
+  );
+}
+
+export function HeavenNote(props: HeavenNoteProps) {
+  return (
+    <HeavenNoteErrorBoundary>
+      <HeavenNoteInner {...props} />
+    </HeavenNoteErrorBoundary>
   );
 }

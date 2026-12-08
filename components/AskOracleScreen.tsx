@@ -84,7 +84,7 @@ export function AskOracleScreen({
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [waitMediaFailed, setWaitMediaFailed] = useState(false);
-  const [waitStatus, setWaitStatus] = useState(WAIT_STATUS_STEPS[0].text);
+  const [waitStatus, setWaitStatus] = useState<string>(WAIT_STATUS_STEPS[0].text);
   const slotsRef = useRef(slots);
   const albumInputRef = useRef<HTMLInputElement>(null);
   const slotInputRefs = useRef<Array<HTMLInputElement | null>>([
