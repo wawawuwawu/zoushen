@@ -223,10 +223,37 @@ export async function callGeminiGenerateContent({
   const baseUrl = nativeBaseUrl(config);
   const models = buildModelList(config.model || MODEL_FALLBACKS[0]);
   const errors: string[] = [];
+  const startedAt = Date.now();
+  /** 单个模型短超时：总预算 18s 时约 9s/模，尽快失败把时间留给豆包 */
+  const perModelCapMs =
+    timeoutMs > 0
+      ? Math.min(10_000, Math.max(6_000, Math.floor(timeoutMs * 0.5)))
+      : 10_000;
 
   try {
     for (let i = 0; i < models.length; i++) {
       const model = models[i]!;
+      const elapsed = Date.now() - startedAt;
+      const remain =
+        timeoutMs > 0 ? Math.max(0, timeoutMs - elapsed) : perModelCapMs;
+      if (timeoutMs > 0 && remain < 3_000) {
+        throw new Error(
+          `HTTP 408：Gemini 预算耗尽（已试 ${errors.length} 个模型）`,
+        );
+      }
+      const attemptMs =
+        timeoutMs > 0 ? Math.min(perModelCapMs, remain) : perModelCapMs;
+      const attemptController = new AbortController();
+      const onParentAbort = () => attemptController.abort();
+      if (timeoutMs > 0) {
+        controller.signal.addEventListener("abort", onParentAbort, {
+          once: true,
+        });
+      }
+      const attemptTimer = setTimeout(
+        () => attemptController.abort(),
+        attemptMs,
+      );
       try {
         const text = await generateOnce({
           apiKey: config.apiKey,
@@ -234,11 +261,11 @@ export async function callGeminiGenerateContent({
           model,
           systemPrompt,
           userContent,
-          timeoutMs,
+          timeoutMs: attemptMs,
           temperature,
           maxTokens,
           jsonMode,
-          signal: timeoutMs > 0 ? controller.signal : undefined,
+          signal: attemptController.signal,
         });
         console.info(`[gemini] 成功 model=${model}`);
         return { text, model };
@@ -247,6 +274,9 @@ export async function callGeminiGenerateContent({
           error instanceof Error ? error.message : String(error);
         errors.push(`${model}: ${reason}`);
         const is404 = /HTTP 404/i.test(reason);
+        const isAbort =
+          (error instanceof Error && error.name === "AbortError") ||
+          /aborted|timeout|408/i.test(reason);
         const hasNext = i < models.length - 1;
         if (is404 && hasNext) {
           console.warn(
@@ -254,8 +284,19 @@ export async function callGeminiGenerateContent({
           );
           continue;
         }
-        // 非 404（含 429/超时）或已无下一模型：停止模型链，交给上层回退豆包
+        if (isAbort && hasNext && remain - attemptMs > 4_000) {
+          console.warn(
+            `[gemini] model=${model} 超时/中断，尚有预算，试下一模型 ${models[i + 1]}`,
+          );
+          continue;
+        }
+        // 429/401 等或已无下一模型：立刻交给上层回退豆包
         throw error instanceof Error ? error : new Error(reason);
+      } finally {
+        clearTimeout(attemptTimer);
+        if (timeoutMs > 0) {
+          controller.signal.removeEventListener("abort", onParentAbort);
+        }
       }
     }
 

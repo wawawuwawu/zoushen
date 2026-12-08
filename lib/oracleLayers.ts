@@ -1,7 +1,8 @@
 /**
  * 签文结构解析。
- * 现行「三眼」签：
- *   detail = "第一眼……\\n\\n第二眼……\\n\\n第三眼……"
+ * 现行三帧签：
+ *   detail = "素描一……\\n\\n素描二……\\n\\n素描三……"
+ *   （兼容旧版「第一眼/第二眼/第三眼」前缀，解析时会剥掉）
  *   oracle = "哲理金句\\n\\n轻盈问句"
  * 历史四层签：
  *   detail = "白描1\\n白描2\\n白描3\\n\\n串联句"
@@ -43,13 +44,26 @@ function splitParagraphs(text: string): string[] {
   return splitLines(text);
 }
 
-function isThreeEyes(lines: string[]): boolean {
+function isLabeledThreeEyes(lines: string[]): boolean {
   return (
     lines.length === 3 &&
     lines[0]!.startsWith("第一眼") &&
     lines[1]!.startsWith("第二眼") &&
     lines[2]!.startsWith("第三眼")
   );
+}
+
+function stripEyeLabel(line: string): string {
+  const stripped = line.replace(/^第[一二三]眼[，,：:\s]*/u, "").trim();
+  return stripped || line.trim();
+}
+
+function asThreeScenes(lines: string[]): [string, string, string] {
+  return [
+    stripEyeLabel(lines[0]!),
+    stripEyeLabel(lines[1]!),
+    stripEyeLabel(lines[2]!),
+  ];
 }
 
 function peelClosingFromInsight(text: string): { insight: string; closing: string } {
@@ -94,35 +108,39 @@ export function parseOracleLayers(detail: string, oracle: string): OracleLayers 
     };
   }
 
-  // 现行三眼：detail 三段各空行分隔「第一眼/第二眼/第三眼」
-  if (detailBlocks.length === 3 && isThreeEyes(detailBlocks)) {
-    return packEyesOracle([
-      detailBlocks[0]!,
-      detailBlocks[1]!,
-      detailBlocks[2]!,
-    ]);
+  // 现行三帧：detail 三段空行分隔（有无「第一眼」前缀均可）
+  if (detailBlocks.length === 3) {
+    return packEyesOracle(asThreeScenes(detailBlocks));
   }
 
-  // 兼容旧：detail 单块内三行紧挨
+  // 兼容旧：detail 单块内三行紧挨（旧标签或普通三行）
   if (detailBlocks.length === 1) {
     const eyeLines = splitLines(detailBlocks[0]!);
-    if (isThreeEyes(eyeLines)) {
-      return packEyesOracle([eyeLines[0]!, eyeLines[1]!, eyeLines[2]!]);
+    if (isLabeledThreeEyes(eyeLines) || eyeLines.length === 3) {
+      return packEyesOracle(asThreeScenes(eyeLines));
     }
   }
 
-  // content 整段误存：三眼块 + 金句 + 问句
+  // content 整段误存：三帧 + 金句 + 问句
+  if (detailBlocks.length >= 5 && oracleBlocks.length === 0) {
+    return {
+      kind: "layered",
+      scenes: asThreeScenes(detailBlocks),
+      thread: "",
+      insight: detailBlocks.slice(3, -1).join("\n") || detailBlocks[3] || "",
+      closing: detailBlocks[detailBlocks.length - 1]!,
+    };
+  }
+
   if (detailBlocks.length >= 3 && oracleBlocks.length === 0) {
     const eyeLines = splitLines(detailBlocks[0]!);
-    if (isThreeEyes(eyeLines) || isThreeEyes(detailBlocks.slice(0, 3))) {
-      const scenes = isThreeEyes(eyeLines)
-        ? ([eyeLines[0]!, eyeLines[1]!, eyeLines[2]!] as [string, string, string])
-        : ([detailBlocks[0]!, detailBlocks[1]!, detailBlocks[2]!] as [
-            string,
-            string,
-            string,
-          ]);
-      const rest = isThreeEyes(eyeLines) ? detailBlocks.slice(1) : detailBlocks.slice(3);
+    if (isLabeledThreeEyes(eyeLines) || isLabeledThreeEyes(detailBlocks.slice(0, 3))) {
+      const scenes = isLabeledThreeEyes(eyeLines)
+        ? asThreeScenes(eyeLines)
+        : asThreeScenes(detailBlocks);
+      const rest = isLabeledThreeEyes(eyeLines)
+        ? detailBlocks.slice(1)
+        : detailBlocks.slice(3);
       return {
         kind: "layered",
         scenes,
@@ -145,29 +163,22 @@ export function parseOracleLayers(detail: string, oracle: string): OracleLayers 
     };
   }
 
-  if (detailBlocks.length === 3 && oracleBlocks.length === 0) {
-    return {
-      kind: "legacy",
-      paragraphs: detailBlocks,
-    };
-  }
-
   let scenes: string[] = [];
   let thread = "";
 
   if (detailBlocks.length >= 2) {
     const headLines = splitLines(detailBlocks[0]!);
     if (headLines.length === 3) {
-      scenes = headLines;
+      scenes = asThreeScenes(headLines);
       thread = detailBlocks[1]!;
     }
   } else if (detailBlocks.length === 1) {
     const lines = splitLines(detailBlocks[0]!);
     if (lines.length === 4) {
-      scenes = lines.slice(0, 3);
+      scenes = asThreeScenes(lines);
       thread = lines[3]!;
     } else if (lines.length === 3) {
-      scenes = lines;
+      scenes = asThreeScenes(lines);
     }
   }
 

@@ -31,19 +31,22 @@ export const maxDuration = 60;
 
 /** 优先单次「看图+写签」；失败再回退两步。合计贴近平台 60s。 */
 const ROUTE_BUDGET_MS = 58_000;
-const ONESHOT_TIMEOUT_MS = 48_000;
-const VISION_TIMEOUT_MS = 28_000;
-const WRITE_TIMEOUT_MS = 18_000;
-const WRITE_MIN_MS = 10_000;
+/** Gemini 试探要短，避免卡满导致豆包来不及救场、前端落到 L */
+const GEMINI_ONESHOT_MS = 18_000;
+const DOUBAO_ONESHOT_MS = 36_000;
+const VISION_TIMEOUT_MS = 22_000;
+const WRITE_TIMEOUT_MS = 16_000;
+const WRITE_MIN_MS = 8_000;
 
 function buildJsonOutputLock(forcedSignChar: string) {
   const ch = forcedSignChar || "（词库单字）";
   return `
 只输出一个 JSON 对象，不要 Markdown，不要代码围栏，不要前后说明。
-推荐：{"signChar":"${ch}","subTitle":"有锋芒的五到七字","content":"第一眼……具体物象……\\n\\n第二眼……具体物象……\\n\\n第三眼……具体物象……\\n\\n解读收束（三图反差，冷冽有余味）……\\n\\n呼应「${ch}」的问句？"}
-兼容：{"title":"${ch}","subtitle":"有锋芒的五到七字","body":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n……\\n\\n……？"}
+推荐：{"signChar":"${ch}","subTitle":"有锋芒的五到七字","content":"图一具体素描……\\n\\n图二具体素描……\\n\\n图三具体素描……\\n\\n解读收束（三图反差，冷冽有余味）……\\n\\n呼应「${ch}」的问句？"}
+兼容：{"title":"${ch}","subtitle":"有锋芒的五到七字","body":"素描一……\\n\\n素描二……\\n\\n素描三……\\n\\n……\\n\\n……？"}
 signChar 必须恰好是「${ch}」；subTitle 5–7 字，禁「轻轻${ch}一下」万能句；content 五段均用 \\n\\n 分隔。
-前三段：每段约 45–75 字，必须写出该张图不可替换的物件/色彩/材质；严禁「物事还在原位」「光线没有催促」等空话；禁同构排比。
+严禁「第一眼/第二眼/第三眼」机械开场；前三段直接写看得见的物件/生物/色彩/材质。
+前三段：每段约 45–75 字；严禁「物事还在原位」「光线没有催促」等空话；禁同构排比；禁编造画面没有的东西。
 后两段与前三段合计约 1:1：第 4 段约 70–120 字串联三图张力；问句禁审问/鸡汤/负面贴标签。
 外应术语勿罗列。字段值里禁止提示词标签、括号说明、结构小标题。`;
 }
@@ -81,7 +84,7 @@ function pickString(obj: Record<string, unknown>, keys: string[]): string {
   return "";
 }
 
-function looksLikeThreeEyes(parts: string[]): boolean {
+function looksLikeLabeledEyes(parts: string[]): boolean {
   return (
     parts.length >= 3 &&
     parts[0]!.startsWith("第一眼") &&
@@ -90,8 +93,24 @@ function looksLikeThreeEyes(parts: string[]): boolean {
   );
 }
 
+/** 去掉机械「第一眼/第二眼/第三眼」前缀，保留素描正文 */
+function stripEyeLabel(text: string): string {
+  const stripped = text
+    .replace(/^第[一二三]眼[，,：:\s]*/u, "")
+    .trim();
+  return stripped || text.trim();
+}
+
+function normalizeSceneParagraphs(parts: string[]): [string, string, string] {
+  return [
+    stripEyeLabel(parts[0]!),
+    stripEyeLabel(parts[1]!),
+    stripEyeLabel(parts[2]!),
+  ];
+}
+
 /**
- * 新签「三眼」：detail = 第一眼\\n\\n第二眼\\n\\n第三眼；oracle = 金句\\n\\n问句
+ * 新签三帧素描：detail = 段1\\n\\n段2\\n\\n段3；oracle = 金句\\n\\n问句
  * 旧签四层：仍走 composeOracleStorage
  */
 function splitBody(body: string): { detail: string; oracle: string } {
@@ -101,10 +120,11 @@ function splitBody(body: string): { detail: string; oracle: string } {
     .map((item) => item.trim())
     .filter(Boolean);
 
-  // 五段：三眼 + 金句 + 问句（现行）
-  if (byBlank.length >= 5 && looksLikeThreeEyes(byBlank)) {
+  // 五段：三帧素描 + 金句 + 问句（现行；可有/无「第一眼」旧标签）
+  if (byBlank.length >= 5) {
+    const scenes = normalizeSceneParagraphs(byBlank);
     return {
-      detail: `${byBlank[0]!}\n\n${byBlank[1]!}\n\n${byBlank[2]!}`,
+      detail: `${scenes[0]}\n\n${scenes[1]}\n\n${scenes[2]}`,
       oracle: `${byBlank[3]!}\n\n${byBlank.slice(4).join("\n\n")}`,
     };
   }
@@ -115,9 +135,10 @@ function splitBody(body: string): { detail: string; oracle: string } {
       .split(/\n+/)
       .map((item) => item.trim())
       .filter(Boolean);
-    if (looksLikeThreeEyes(eyeLines)) {
+    if (looksLikeLabeledEyes(eyeLines) || eyeLines.length >= 3) {
+      const scenes = normalizeSceneParagraphs(eyeLines);
       return {
-        detail: `${eyeLines[0]!}\n\n${eyeLines[1]!}\n\n${eyeLines[2]!}`,
+        detail: `${scenes[0]}\n\n${scenes[1]}\n\n${scenes[2]}`,
         oracle: `${byBlank[1]!}\n\n${byBlank[2]!}`,
       };
     }
@@ -127,11 +148,12 @@ function splitBody(body: string): { detail: string; oracle: string } {
     };
   }
 
-  // 四段及以上：若前三为三眼则按新签；否则旧四层
+  // 四段及以上：前三当素描；否则旧四层
   if (byBlank.length >= 4) {
-    if (looksLikeThreeEyes(byBlank)) {
+    if (looksLikeLabeledEyes(byBlank) || byBlank.length === 4) {
+      const scenes = normalizeSceneParagraphs(byBlank);
       return {
-        detail: `${byBlank[0]!}\n\n${byBlank[1]!}\n\n${byBlank[2]!}`,
+        detail: `${scenes[0]}\n\n${scenes[1]}\n\n${scenes[2]}`,
         oracle: byBlank.slice(3).join("\n\n"),
       };
     }
@@ -328,6 +350,16 @@ function extractJson(text: string, forcedSignChar?: string): DivineResult {
     );
   }
 
+  // 入库前剥掉机械「第一眼」前缀，避免签卡再显生硬模板
+  const detailBlocks = detail
+    .split(/\n{2,}/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (detailBlocks.length === 3) {
+    const scenes = normalizeSceneParagraphs(detailBlocks);
+    detail = `${scenes[0]}\n\n${scenes[1]}\n\n${scenes[2]}`;
+  }
+
   return {
     keyword,
     subtitle,
@@ -363,7 +395,7 @@ function buildWriteUserMessage(
     `${IMAGE_LABELS[0]}：${frames[0]}`,
     `${IMAGE_LABELS[1]}：${frames[1]}`,
     `${IMAGE_LABELS[2]}：${frames[2]}`,
-    "严格按 system：content 五段空行分隔。三眼必须各自写出对应帧的具体物件与色彩反差，禁止空洞排比与通用废话；第 4 段冷冽串联三图张力并撑住篇幅；问句呼应签眼。",
+    "严格按 system：content 五段空行分隔。前三段直接写对应帧的具体物件与色彩反差，禁止「第一眼/第二眼/第三眼」开场，禁止空洞排比；第 4 段冷冽串联三图张力并撑住篇幅；问句呼应签眼。",
     `签眼已抽定：signChar 必须是「${forcedSignChar}」；subTitle 禁止「轻轻${forcedSignChar}一下」。范例勿抄。只返回 JSON：signChar / subTitle / content。`,
   ].join("\n");
 }
@@ -387,7 +419,7 @@ async function divineOneShot({
   const systemPrompt = [
     buildSystemPrompt(question, forcedSignChar, poolForPrompt),
     buildJsonOutputLock(forcedSignChar),
-    "你直接看着三张照片写签：每张图先抓住不可替换的物件、色彩与反差，再写成有密度的五段 content；勿输出看图草稿，勿写「第一张图」等元话语，勿用空洞排比敷衍。",
+    "你直接看着三张照片写签：每张图先抓住不可替换的物件、色彩与反差，再写成有密度的五段 content；勿输出看图草稿，勿写「第一张图」「第一眼」等元话语或机械标签，勿用空洞排比敷衍，勿编造画面没有的东西。",
   ].join("\n");
 
   const userContent: ChatContentPart[] = [
@@ -395,7 +427,7 @@ async function divineOneShot({
       type: "text",
       text: [
         question ? `所问：${question}` : "未填具体问题。",
-        "三张图按顺序对应第一眼 / 第二眼 / 第三眼；每段必须写进该图具体细节。",
+        "三张图按顺序对应 content 前三段素描；每段必须写进该图具体细节，直接开写，不要用「第一眼/第二眼/第三眼」。",
         `签眼必须是「${forcedSignChar}」；副签与问句要让这个字立得住。只返回 JSON：signChar / subTitle / content。`,
       ].join("\n"),
     },
@@ -505,46 +537,91 @@ export async function POST(request: Request) {
       };
     };
 
-    // 1) 优先 Gemini（或 OpenAI）单次看图写签；失败/429/超时再豆包 oneshot
-    const oneshotFallback = doubaoVision ?? preferredConfig;
-    if (oneshotFallback) {
+    // 1a) Gemini/OpenAI 短超时试探（失败快退，把预算留给豆包）
+    let preferredFailedReason = "";
+    if (preferredConfig) {
       try {
         const oneshotStartedAt = Date.now();
-        const oneshot = await runWithPreferredProvider({
-          label: "divine/oneshot",
-          preferred: preferredConfig,
-          fallback: oneshotFallback,
-          run: (config) =>
-            divineOneShot({
-              config,
-              question,
-              images,
-              timeoutMs: ONESHOT_TIMEOUT_MS,
-              forcedSignChar,
-              poolForPrompt,
-            }),
+        console.info(
+          `[divine] oneshot 试探 ${preferredConfig.provider} timeout=${GEMINI_ONESHOT_MS}ms`,
+        );
+        text = await divineOneShot({
+          config: preferredConfig,
+          question,
+          images,
+          timeoutMs: GEMINI_ONESHOT_MS,
+          forcedSignChar,
+          poolForPrompt,
         });
-        text = oneshot.value;
         const oneshotMs = Date.now() - oneshotStartedAt;
         console.info(
-          `[divine] oneshot 耗时 ${oneshotMs}ms provider=${oneshot.meta.provider}`,
+          `[divine] oneshot 耗时 ${oneshotMs}ms provider=${preferredConfig.provider}`,
         );
         return NextResponse.json(
           withProvider(
             extractJson(text, forcedSignChar),
-            oneshot.meta,
+            {
+              provider: preferredConfig.provider,
+              model: preferredConfig.resolvedModel || preferredConfig.model,
+            },
             "oneshot",
           ),
         );
-      } catch (oneshotError) {
+      } catch (preferredError) {
+        preferredFailedReason = formatCaughtError(preferredError);
         console.warn(
-          "[divine] oneshot 失败，回退两步看图+写签",
-          formatCaughtError(oneshotError),
+          `[divine] ${preferredConfig.provider} oneshot 失败，改走豆包：${preferredFailedReason}`,
         );
       }
     }
 
-    // 2) 两步：看图 + 写签（仍优先 Gemini，再豆包）
+    // 1b) 豆包 oneshot（主救场路径）
+    if (doubaoVision) {
+      try {
+        const remain = Math.max(
+          12_000,
+          ROUTE_BUDGET_MS - (Date.now() - routeStartedAt),
+        );
+        const doubaoTimeout = Math.min(DOUBAO_ONESHOT_MS, remain);
+        const oneshotStartedAt = Date.now();
+        console.info(
+          `[divine] oneshot 豆包救场 timeout=${doubaoTimeout}ms`,
+        );
+        text = await divineOneShot({
+          config: doubaoVision,
+          question,
+          images,
+          timeoutMs: doubaoTimeout,
+          forcedSignChar,
+          poolForPrompt,
+        });
+        const oneshotMs = Date.now() - oneshotStartedAt;
+        console.info(`[divine] oneshot 耗时 ${oneshotMs}ms provider=doubao`);
+        return NextResponse.json(
+          withProvider(
+            extractJson(text, forcedSignChar),
+            {
+              provider: "doubao",
+              model: doubaoVision.model,
+              ...(preferredFailedReason
+                ? {
+                    fallbackFrom: preferredConfig?.provider,
+                    fallbackReason: preferredFailedReason,
+                  }
+                : {}),
+            },
+            "oneshot",
+          ),
+        );
+      } catch (doubaoOneshotError) {
+        console.warn(
+          "[divine] 豆包 oneshot 失败，回退两步看图+写签",
+          formatCaughtError(doubaoOneshotError),
+        );
+      }
+    }
+
+    // 2) 两步：看图 + 写签（不再优先 Gemini，避免再次空耗）
     const visionFallback = doubaoVision ?? preferredConfig;
     const writeFallback = doubaoWrite ?? preferredConfig;
     if (!visionFallback || !writeFallback) {
@@ -555,11 +632,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: missing }, { status: 500 });
     }
 
-    console.info("[divine] fallback step1 看图…");
+    console.info("[divine] fallback step1 看图（豆包优先）…");
     const visionStartedAt = Date.now();
     const visionRun = await runWithPreferredProvider({
       label: "divine/vision",
-      preferred: preferredConfig,
+      preferred: null,
       fallback: visionFallback,
       run: (config) =>
         describeThreeFrames({
@@ -567,7 +644,7 @@ export async function POST(request: Request) {
           images,
           timeoutMs: Math.min(
             VISION_TIMEOUT_MS,
-            Math.max(12_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
+            Math.max(10_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
           ),
         }),
     });
@@ -588,7 +665,7 @@ export async function POST(request: Request) {
       const writeStartedAt = Date.now();
       const writeRun = await runWithPreferredProvider({
         label: "divine/write",
-        preferred: preferredConfig,
+        preferred: null,
         fallback: writeFallback,
         run: (config) =>
           callChatCompletions({
@@ -601,7 +678,7 @@ export async function POST(request: Request) {
             ),
             timeoutMs: writeTimeoutMs,
             temperature: 0.65,
-            maxTokens: 650,
+            maxTokens: 700,
             jsonMode: true,
           }),
       });
@@ -616,7 +693,16 @@ export async function POST(request: Request) {
       return NextResponse.json(
         withProvider(
           extractJson(text, forcedSignChar),
-          writeRun.meta,
+          {
+            ...writeRun.meta,
+            ...(preferredFailedReason
+              ? {
+                  fallbackFrom: preferredConfig?.provider || writeRun.meta.fallbackFrom,
+                  fallbackReason:
+                    preferredFailedReason || writeRun.meta.fallbackReason,
+                }
+              : {}),
+          },
           "two-step",
         ),
       );
