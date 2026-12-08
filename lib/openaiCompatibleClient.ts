@@ -25,8 +25,11 @@ export async function callChatCompletions({
   maxTokens = 500,
   jsonMode = true,
   extraBody,
-  /** 豆包优先走低延迟档；不支持或配额满时方舟会自动降级常规 */
-  preferFast = true,
+  /**
+   * 默认不用 fast：部分接入点未开通低延迟时会直接报错。
+   * 需要时再显式 preferFast=true。
+   */
+  preferFast = false,
 }: {
   config: AiConfig;
   systemPrompt: string;

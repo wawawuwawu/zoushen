@@ -49,7 +49,6 @@ export async function describeThreeFrames({
       image_url: {
         url: `data:${image.mimeType};base64,${image.data}`,
         detail: "low",
-        image_pixel_limit: { max_pixels: 262_144 },
       },
     });
   });
@@ -60,9 +59,9 @@ export async function describeThreeFrames({
     userContent,
     timeoutMs,
     temperature: 0.1,
-    maxTokens: 160,
+    maxTokens: 180,
     jsonMode: true,
-    preferFast: true,
+    preferFast: false,
     extraBody: isVolcengineArk(config.baseUrl)
       ? { thinking: { type: "disabled" } }
       : undefined,

@@ -31,18 +31,16 @@ import {
 } from "@/lib/signCharPick";
 
 const MAX_OFFERINGS = 3;
-/** 略短于 Vercel maxDuration=60 */
-const DIVINE_TIMEOUT_MS = 55_000;
-/** 几乎不等底噪，出签尽快露脸 */
-const WAIT_MIN_MS = 600;
+/** 略短于 Vercel maxDuration=60；给豆包留足时间，不为赶速度砍超时 */
+const DIVINE_TIMEOUT_MS = 58_000;
+/** 轻微底噪，避免结果闪得太硬 */
+const WAIT_MIN_MS = 1_600;
 const LOADING_SRC = splashUrl(WAIT_SPLASH_SRC);
 const SLOT_HINTS = ["第一眼", "第二眼", "第三眼"] as const;
-const WAIT_STATUS_STEPS = [
-  { afterMs: 0, text: "正在细看三张照片…" },
-  { afterMs: 4_000, text: "正在把画面串成线索…" },
-  { afterMs: 10_000, text: "正在请示天意…" },
-  { afterMs: 18_000, text: "签文还在路上，再等片刻…" },
-] as const;
+const WAIT_COPY = {
+  title: "你猜猜老天奶想跟你说什么？",
+  hint: "本意天意接收需等待约20秒",
+} as const;
 
 type AskOracleScreenProps = {
   prologueDone?: boolean;
@@ -97,7 +95,6 @@ export function AskOracleScreen({
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [waitMediaFailed, setWaitMediaFailed] = useState(false);
-  const [waitStatus, setWaitStatus] = useState<string>(WAIT_STATUS_STEPS[0].text);
   const slotsRef = useRef(slots);
   const albumInputRef = useRef<HTMLInputElement>(null);
   const slotInputRefs = useRef<Array<HTMLInputElement | null>>([
@@ -181,10 +178,10 @@ export function AskOracleScreen({
     orderedOfferings !== null && phase === "idle" && !compressing;
 
   async function makeOffering(file: File): Promise<Offering> {
-    // 三图问卜：压到约 512 边长，减上传与豆包视觉耗时
+    // 三图问卜：适度压缩，兼顾清晰认图与上传体积
     const compressed = await compressImageToJpeg(file, {
-      maxSide: 512,
-      quality: 0.52,
+      maxSide: 720,
+      quality: 0.62,
     });
     return {
       id: `${compressed.name}-${compressed.lastModified}-${Math.random().toString(36).slice(2, 8)}`,
@@ -290,16 +287,12 @@ export function AskOracleScreen({
     setError(null);
     setResult(null);
     setWaitMediaFailed(false);
-    setWaitStatus(WAIT_STATUS_STEPS[0].text);
 
     const startedAt = Date.now();
     const controller = new AbortController();
     const timeoutId = window.setTimeout(
       () => controller.abort(),
       DIVINE_TIMEOUT_MS,
-    );
-    const statusTimers = WAIT_STATUS_STEPS.slice(1).map((step) =>
-      window.setTimeout(() => setWaitStatus(step.text), step.afterMs),
     );
 
     try {
@@ -404,7 +397,6 @@ export function AskOracleScreen({
       setPhase("idle");
     } finally {
       window.clearTimeout(timeoutId);
-      statusTimers.forEach((id) => window.clearTimeout(id));
     }
   }
 
@@ -594,7 +586,7 @@ export function AskOracleScreen({
 
   if (phase === "loading") {
     return (
-      <main className="zs-wait-screen" aria-busy="true" aria-label="正在生成签文">
+      <main className="zs-wait-screen" aria-busy="true" aria-label="正在接收天意">
         {!waitMediaFailed ? (
           <img
             src={LOADING_SRC}
@@ -607,9 +599,10 @@ export function AskOracleScreen({
         ) : (
           <div className="zs-wait-placeholder" aria-hidden="true" />
         )}
-        <p className="zs-wait-status" role="status">
-          {waitStatus}
-        </p>
+        <div className="zs-wait-status" role="status">
+          <p className="zs-wait-status__title">{WAIT_COPY.title}</p>
+          <p className="zs-wait-status__hint">{WAIT_COPY.hint}</p>
+        </div>
       </main>
     );
   }

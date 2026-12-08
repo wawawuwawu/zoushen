@@ -24,12 +24,12 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/** 仅豆包：优先 oneshot，失败再两步。合计贴近平台 60s。 */
+/** 仅豆包：优先 oneshot（可重试一次），失败再两步。合计贴近平台 60s。 */
 const ROUTE_BUDGET_MS = 58_000;
-const DOUBAO_ONESHOT_MS = 48_000;
-const VISION_TIMEOUT_MS = 28_000;
-const WRITE_TIMEOUT_MS = 18_000;
-const WRITE_MIN_MS = 10_000;
+const DOUBAO_ONESHOT_MS = 50_000;
+const VISION_TIMEOUT_MS = 30_000;
+const WRITE_TIMEOUT_MS = 22_000;
+const WRITE_MIN_MS = 12_000;
 const FRIENDLY_FAIL =
   "天机信号有点弱，再拍一次或轻点重试";
 
@@ -392,31 +392,35 @@ function buildWriteUserMessage(
   ].join("\n");
 }
 
-/** 单次请求：边看三图边写签；紧凑提示 + 低像素，优先压延迟 */
+/** 单次请求：边看三图边写签（稳妥超时，不走 fast 档） */
 async function divineOneShot({
   config,
   question,
   images,
   timeoutMs,
   forcedSignChar,
+  poolForPrompt,
 }: {
   config: AiConfig;
   question: string;
   images: FrameImage[];
   timeoutMs: number;
   forcedSignChar: string;
+  poolForPrompt?: string[];
 }) {
-  const systemPrompt = buildSystemPrompt(question, forcedSignChar, undefined, {
-    compact: true,
-  });
+  const systemPrompt = [
+    buildSystemPrompt(question, forcedSignChar, poolForPrompt),
+    buildJsonOutputLock(forcedSignChar),
+    "直接看着三张照片写签；勿输出看图草稿，勿用「第一眼」机械标签，勿编造画面没有的东西。",
+  ].join("\n");
 
   const userContent: ChatContentPart[] = [
     {
       type: "text",
       text: [
         question ? `所问：${question}` : "未填具体问题。",
-        "按图序写 content 前三段；只写看得见的细节；禁「第一眼」标签。",
-        `signChar=「${forcedSignChar}」。只返回 JSON。`,
+        "三张图按顺序对应 content 前三段素描；每段写进该图具体细节，直接开写。",
+        `签眼必须是「${forcedSignChar}」。只返回 JSON：signChar / subTitle / content。`,
       ].join("\n"),
     },
   ];
@@ -428,8 +432,6 @@ async function divineOneShot({
       image_url: {
         url: `data:${image.mimeType};base64,${image.data}`,
         detail: "low",
-        // ~512²：足够认主体，显著减视觉 token / 编码时间
-        image_pixel_limit: { max_pixels: 262_144 },
       },
     });
   });
@@ -439,10 +441,10 @@ async function divineOneShot({
     systemPrompt,
     userContent,
     timeoutMs,
-    temperature: 0.55,
-    maxTokens: 560,
+    temperature: 0.6,
+    maxTokens: 720,
     jsonMode: true,
-    preferFast: true,
+    preferFast: false,
   });
 }
 
@@ -514,36 +516,50 @@ export async function POST(request: Request) {
       };
     };
 
-    // 1) 豆包 oneshot
-    try {
-      const remain = Math.max(
-        12_000,
-        ROUTE_BUDGET_MS - (Date.now() - routeStartedAt),
-      );
-      const oneshotTimeout = Math.min(DOUBAO_ONESHOT_MS, remain);
-      const oneshotStartedAt = Date.now();
-      console.info(`[divine] oneshot 豆包 timeout=${oneshotTimeout}ms`);
-      text = await divineOneShot({
-        config: visionConfig,
-        question,
-        images,
-        timeoutMs: oneshotTimeout,
-        forcedSignChar,
-      });
-      const oneshotMs = Date.now() - oneshotStartedAt;
-      console.info(`[divine] oneshot 耗时 ${oneshotMs}ms provider=doubao`);
-      return NextResponse.json(
-        withProvider(
-          extractJson(text, forcedSignChar),
-          visionConfig.model,
-          "oneshot",
-        ),
-      );
-    } catch (oneshotError) {
-      console.warn(
-        "[divine] 豆包 oneshot 失败，回退两步看图+写签",
-        oneshotError instanceof Error ? oneshotError.message : oneshotError,
-      );
+    // 1) 豆包 oneshot（失败再软重试一次，再退两步）
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const remain = Math.max(
+          14_000,
+          ROUTE_BUDGET_MS - (Date.now() - routeStartedAt),
+        );
+        const oneshotTimeout = Math.min(DOUBAO_ONESHOT_MS, remain);
+        const oneshotStartedAt = Date.now();
+        console.info(
+          `[divine] oneshot 豆包 attempt=${attempt} timeout=${oneshotTimeout}ms`,
+        );
+        text = await divineOneShot({
+          config: visionConfig,
+          question,
+          images,
+          timeoutMs: oneshotTimeout,
+          forcedSignChar,
+          poolForPrompt,
+        });
+        const oneshotMs = Date.now() - oneshotStartedAt;
+        console.info(
+          `[divine] oneshot 耗时 ${oneshotMs}ms provider=doubao attempt=${attempt}`,
+        );
+        return NextResponse.json(
+          withProvider(
+            extractJson(text, forcedSignChar),
+            visionConfig.model,
+            "oneshot",
+          ),
+        );
+      } catch (oneshotError) {
+        console.warn(
+          `[divine] 豆包 oneshot attempt=${attempt} 失败`,
+          oneshotError instanceof Error ? oneshotError.message : oneshotError,
+        );
+        const remainAfter =
+          ROUTE_BUDGET_MS - (Date.now() - routeStartedAt);
+        if (attempt === 1 && remainAfter > 20_000) {
+          continue;
+        }
+        console.warn("[divine] oneshot 放弃，回退两步看图+写签");
+        break;
+      }
     }
 
     // 2) 两步：豆包看图 + 豆包写签
@@ -554,7 +570,7 @@ export async function POST(request: Request) {
       images,
       timeoutMs: Math.min(
         VISION_TIMEOUT_MS,
-        Math.max(10_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
+        Math.max(12_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
       ),
     });
     const visionMs = Date.now() - visionStartedAt;
@@ -566,12 +582,7 @@ export async function POST(request: Request) {
       Math.max(WRITE_MIN_MS, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
     );
     console.info(`[divine] step2 豆包写签（timeout=${writeTimeoutMs}ms）…`);
-    const systemPrompt = buildSystemPrompt(
-      question,
-      forcedSignChar,
-      poolForPrompt,
-      { compact: true },
-    );
+    const systemPrompt = `${buildSystemPrompt(question, forcedSignChar, poolForPrompt)}\n${buildJsonOutputLock(forcedSignChar)}`;
     try {
       const writeStartedAt = Date.now();
       text = await callChatCompletions({
@@ -579,10 +590,10 @@ export async function POST(request: Request) {
         systemPrompt,
         userContent: buildWriteUserMessage(question, frames, forcedSignChar),
         timeoutMs: writeTimeoutMs,
-        temperature: 0.55,
-        maxTokens: 560,
+        temperature: 0.6,
+        maxTokens: 720,
         jsonMode: true,
-        preferFast: true,
+        preferFast: false,
       });
       const writeMs = Date.now() - writeStartedAt;
       console.info(`[divine] 写签耗时 ${writeMs}ms provider=doubao`);
