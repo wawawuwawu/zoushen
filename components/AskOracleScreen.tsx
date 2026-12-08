@@ -22,11 +22,18 @@ import { shareOrPreviewOracleCard } from "@/lib/shareOracle";
 import { splashUrl, WAIT_SPLASH_SRC } from "@/lib/splashPool";
 
 const MAX_OFFERINGS = 3;
-/** 略短于 Vercel maxDuration=60；看图可能接近 50s */
+/** 略短于 Vercel maxDuration=60 */
 const DIVINE_TIMEOUT_MS = 58_000;
-const WAIT_MIN_MS = 8_000;
+/** 仅保留很短底噪，不再人为空等 8 秒 */
+const WAIT_MIN_MS = 1_600;
 const LOADING_SRC = splashUrl(WAIT_SPLASH_SRC);
 const SLOT_HINTS = ["第一眼", "第二眼", "第三眼"] as const;
+const WAIT_STATUS_STEPS = [
+  { afterMs: 0, text: "正在细看三张照片…" },
+  { afterMs: 4_000, text: "正在把画面串成线索…" },
+  { afterMs: 10_000, text: "正在请示天意…" },
+  { afterMs: 18_000, text: "签文还在路上，再等片刻…" },
+] as const;
 
 type AskOracleScreenProps = {
   prologueDone?: boolean;
@@ -77,6 +84,7 @@ export function AskOracleScreen({
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [waitMediaFailed, setWaitMediaFailed] = useState(false);
+  const [waitStatus, setWaitStatus] = useState(WAIT_STATUS_STEPS[0].text);
   const slotsRef = useRef(slots);
   const albumInputRef = useRef<HTMLInputElement>(null);
   const slotInputRefs = useRef<Array<HTMLInputElement | null>>([
@@ -159,10 +167,10 @@ export function AskOracleScreen({
     orderedOfferings !== null && phase === "idle" && !compressing;
 
   async function makeOffering(file: File): Promise<Offering> {
-    // 三图并发看图：略降分辨率，缩短豆包上传/推理，降低 Abort
+    // 三图问卜：再压一档，优先缩短上传与看图耗时
     const compressed = await compressImageToJpeg(file, {
-      maxSide: 768,
-      quality: 0.65,
+      maxSide: 640,
+      quality: 0.58,
     });
     return {
       id: `${compressed.name}-${compressed.lastModified}-${Math.random().toString(36).slice(2, 8)}`,
@@ -268,6 +276,7 @@ export function AskOracleScreen({
     setError(null);
     setResult(null);
     setWaitMediaFailed(false);
+    setWaitStatus(WAIT_STATUS_STEPS[0].text);
 
     const startedAt = Date.now();
     const controller = new AbortController();
@@ -275,9 +284,12 @@ export function AskOracleScreen({
       () => controller.abort(),
       DIVINE_TIMEOUT_MS,
     );
+    const statusTimers = WAIT_STATUS_STEPS.slice(1).map((step) =>
+      window.setTimeout(() => setWaitStatus(step.text), step.afterMs),
+    );
 
     try {
-      // 第五幕：立刻并发请求，不等待动画播完
+      // 立刻请求，不等待动画播完
       const formData = new FormData();
       formData.append("question", question.trim());
       saveAskMemory(question.trim());
@@ -362,6 +374,7 @@ export function AskOracleScreen({
       setPhase("idle");
     } finally {
       window.clearTimeout(timeoutId);
+      statusTimers.forEach((id) => window.clearTimeout(id));
     }
   }
 
@@ -562,6 +575,9 @@ export function AskOracleScreen({
         ) : (
           <div className="zs-wait-placeholder" aria-hidden="true" />
         )}
+        <p className="zs-wait-status" role="status">
+          {waitStatus}
+        </p>
       </main>
     );
   }

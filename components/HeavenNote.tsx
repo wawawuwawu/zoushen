@@ -548,7 +548,129 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
     return canvas.toDataURL("image/jpeg", 0.92);
   }
 
-  /** 截图前：照片 → 稳定 DataURL → 解码完成；避开 CSS 变量/SVG 滤镜导致的黑块 */
+  function assertUsableDataUrl(dataUrl: string) {
+    if (!dataUrl.startsWith("data:image/")) {
+      throw new Error("截图格式异常");
+    }
+    // 过短几乎一定是空图/坏图
+    if (dataUrl.length < 800) {
+      throw new Error("截图内容过少");
+    }
+  }
+
+  /** 兜底：不依赖 html-to-image，用 canvas 手绘一张可读小纸条 */
+  async function renderFallbackCardPng(): Promise<string> {
+    if (!record) throw new Error("没有可保存的纸条");
+    const W = 720;
+    const pad = 36;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("无法创建画布");
+
+    const quoted = wrapHeavenNoteQuotes(record.text);
+    const blessing =
+      record.blessing?.trim() || pickBlessingFallback(record.date);
+    const title = `老天奶的小纸条 · ${record.period === "morning" ? "早间" : "晚间"}`;
+    const stamp = formatHeavenNoteDateStamp(record.date);
+
+    let photoH = 0;
+    let photoBitmap: HTMLImageElement | null = null;
+    if (record.imageDataUrl) {
+      try {
+        const stable = await rasterizeToStableDataUrl(record.imageDataUrl);
+        photoBitmap = new Image();
+        photoBitmap.src = stable;
+        await waitImageReady(photoBitmap);
+        const maxPhotoH = 280;
+        const scale = Math.min(
+          1,
+          (W - pad * 2) / Math.max(1, photoBitmap.naturalWidth),
+          maxPhotoH / Math.max(1, photoBitmap.naturalHeight),
+        );
+        photoH = Math.round(photoBitmap.naturalHeight * scale);
+      } catch {
+        photoBitmap = null;
+        photoH = 0;
+      }
+    }
+
+    const wrapText = (text: string, maxWidth: number, font: string) => {
+      ctx.font = font;
+      const lines: string[] = [];
+      let line = "";
+      for (const ch of text) {
+        const next = line + ch;
+        if (ctx.measureText(next).width > maxWidth && line) {
+          lines.push(line);
+          line = ch;
+        } else {
+          line = next;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    };
+
+    const bodyFont = "28px ZS Oilprint, PingFang SC, sans-serif";
+    const smallFont = "22px ZS Oilprint, PingFang SC, sans-serif";
+    const bodyLines = wrapText(quoted, W - pad * 2, bodyFont);
+    const blessLines = blessing
+      ? wrapText(blessing, W - pad * 2, smallFont)
+      : [];
+    const textBlockH =
+      bodyLines.length * 44 + (blessLines.length ? 28 + blessLines.length * 34 : 0);
+    const H = Math.max(
+      640,
+      pad + 70 + (photoH ? photoH + 24 : 0) + textBlockH + pad + 40,
+    );
+    canvas.height = H;
+
+    ctx.fillStyle = "#fffaf0";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#f3e8d6";
+    ctx.fillRect(18, 18, W - 36, H - 36);
+
+    ctx.fillStyle = "#c4b5a3";
+    ctx.font = "20px ZS Oilprint, PingFang SC, sans-serif";
+    ctx.fillText(stamp, pad, pad + 28);
+    ctx.fillStyle = "#a63425";
+    ctx.font = "24px ZS Oilprint, PingFang SC, sans-serif";
+    ctx.fillText(title, pad, pad + 62);
+
+    let y = pad + 86;
+    if (photoBitmap && photoH > 0) {
+      const pw = W - pad * 2;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(pad, y, pw, photoH);
+      ctx.drawImage(photoBitmap, pad, y, pw, photoH);
+      y += photoH + 28;
+    }
+
+    ctx.fillStyle = "#3d342c";
+    ctx.font = bodyFont;
+    for (const line of bodyLines) {
+      ctx.fillText(line, pad, y);
+      y += 44;
+    }
+    if (blessLines.length) {
+      y += 12;
+      ctx.fillStyle = "#b9a894";
+      ctx.font = "20px ZS Oilprint, PingFang SC, sans-serif";
+      ctx.fillText("老天奶的小祝福", pad, y);
+      y += 32;
+      ctx.fillStyle = "#6a5d4f";
+      ctx.font = smallFont;
+      for (const line of blessLines) {
+        ctx.fillText(line, pad, y);
+        y += 34;
+      }
+    }
+
+    return canvas.toDataURL("image/png");
+  }
+
+  /** 截图前：照片 → 稳定 DataURL；失败则走 canvas 兜底，避免黑屏白屏 */
   async function captureCardPng(): Promise<string> {
     const root = cardRef.current;
     if (!root || !record) throw new Error("卡片未就绪");
@@ -556,9 +678,13 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
     const photo = photoImgRef.current;
     const previousSrc = photo?.getAttribute("src") || "";
     if (photo && record.imageDataUrl) {
-      const stableSrc = await rasterizeToStableDataUrl(record.imageDataUrl);
-      photo.src = stableSrc;
-      await waitImageReady(photo);
+      try {
+        const stableSrc = await rasterizeToStableDataUrl(record.imageDataUrl);
+        photo.src = stableSrc;
+        await waitImageReady(photo);
+      } catch {
+        // 照片预处理失败不阻断整卡导出
+      }
     }
 
     root.classList.add("is-capturing");
@@ -568,24 +694,45 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
           requestAnimationFrame(() => resolve());
         });
       });
-      return await toPng(root, {
-        cacheBust: true,
-        pixelRatio: Math.min(2, window.devicePixelRatio || 2),
-        // 必须用实色：html-to-image 不解析 CSS 变量，易整图异常
-        backgroundColor: "#fffaf0",
-        filter: (node) => {
-          if (!(node instanceof HTMLElement)) return true;
-          if (node.classList.contains("heaven-note-card__tape")) return false;
-          // SVG 手绘框在部分 WebView 导出时会把上层照片盖黑，截图时跳过
-          if (node.classList.contains("heaven-note-photo-frame")) return false;
-          return true;
-        },
-      });
+
+      const htmlShot = await Promise.race([
+        toPng(root, {
+          cacheBust: true,
+          pixelRatio: Math.min(2, window.devicePixelRatio || 1.5),
+          backgroundColor: "#fffaf0",
+          filter: (node) => {
+            if (!(node instanceof HTMLElement)) return true;
+            if (node.classList.contains("heaven-note-card__tape")) return false;
+            if (node.classList.contains("heaven-note-photo-frame")) return false;
+            return true;
+          },
+        }),
+        new Promise<string>((_, reject) => {
+          window.setTimeout(() => reject(new Error("截图超时")), 8_000);
+        }),
+      ]);
+      assertUsableDataUrl(htmlShot);
+      return htmlShot;
     } finally {
       root.classList.remove("is-capturing");
       if (photo && previousSrc && photo.getAttribute("src") !== previousSrc) {
-        photo.src = previousSrc;
+        try {
+          photo.src = previousSrc;
+        } catch {
+          // ignore
+        }
       }
+    }
+  }
+
+  async function captureCardPngSafe(): Promise<string> {
+    try {
+      return await captureCardPng();
+    } catch (primaryError) {
+      console.warn("[heaven-note] html-to-image 失败，改用 canvas 兜底", primaryError);
+      const fallback = await renderFallbackCardPng();
+      assertUsableDataUrl(fallback);
+      return fallback;
     }
   }
 
@@ -595,7 +742,7 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
     setError(null);
     setActionHint(null);
     try {
-      const dataUrl = await captureCardPng();
+      const dataUrl = await captureCardPngSafe();
       const res = await fetch(dataUrl);
       const blob = await res.blob();
       const file = new File(
@@ -675,17 +822,26 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
   }
 
   async function saveCardImage() {
-    if (!record) return;
+    if (!record) {
+      setError("没有可保存的纸条");
+      setActionHint("请先抽出今日小纸条");
+      return;
+    }
     setActionBusy("save");
     setError(null);
-    setActionHint(null);
+    setActionHint("正在生成可保存的图片…");
     try {
-      const dataUrl = await captureCardPng();
+      const dataUrl = await captureCardPngSafe();
       setPreviewMode("save");
       setPreviewUrl(dataUrl);
-      setActionHint(null);
-    } catch {
-      setError("保存失败，请截屏保存");
+      setActionHint("长按下方图片即可保存到相册");
+    } catch (err) {
+      console.error("[heaven-note] save failed", err);
+      setPreviewUrl(null);
+      const detail =
+        err instanceof Error && err.message ? err.message : "未知原因";
+      setError(`保存失败：${detail}`);
+      setActionHint("可改用手机截屏保存这张纸条");
     } finally {
       setActionBusy(null);
     }
@@ -959,6 +1115,11 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
               src={previewUrl}
               alt="小纸条预览"
               className="heaven-note-preview__img"
+              onError={() => {
+                setPreviewUrl(null);
+                setError("预览图损坏，请改用截屏保存");
+                setActionHint("可直接截下小纸条卡片");
+              }}
             />
             <button
               type="button"
@@ -966,6 +1127,7 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
               onClick={() => {
                 setPreviewUrl(null);
                 setActionHint(null);
+                setError(null);
               }}
             >
               返回

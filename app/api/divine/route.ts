@@ -2,25 +2,27 @@ import { NextResponse } from "next/server";
 import {
   resolveDoubaoVisionConfig,
   resolveDoubaoWriteConfig,
+  type AiConfig,
 } from "@/lib/aiConfig";
-import { describeThreeFrames } from "@/lib/doubaoVision";
+import { describeThreeFrames, type FrameImage } from "@/lib/doubaoVision";
 import {
   buildSystemPrompt,
   IMAGE_LABELS,
   SIGN_CHAR_POOL,
 } from "@/lib/divinePrompt";
 import { composeOracleStorage } from "@/lib/oracleLayers";
-import { callChatCompletions } from "@/lib/openaiCompatibleClient";
+import {
+  callChatCompletions,
+  type ChatContentPart,
+} from "@/lib/openaiCompatibleClient";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/**
- * 看图常因三图 base64 上传慢被 32s Abort 掐断。
- * 给看图更长窗口；写签用「剩余预算」，合计贴近平台 60s。
- */
+/** 优先单次「看图+写签」；失败再回退两步。合计贴近平台 60s。 */
 const ROUTE_BUDGET_MS = 58_000;
-const VISION_TIMEOUT_MS = 50_000;
+const ONESHOT_TIMEOUT_MS = 48_000;
+const VISION_TIMEOUT_MS = 28_000;
 const WRITE_TIMEOUT_MS = 18_000;
 const WRITE_MIN_MS = 10_000;
 
@@ -343,6 +345,57 @@ function buildWriteUserMessage(
   ].join("\n");
 }
 
+/** 单次请求：边看三图边写签，省掉「看图→写签」二次往返 */
+async function divineOneShot({
+  config,
+  question,
+  images,
+  timeoutMs,
+}: {
+  config: AiConfig;
+  question: string;
+  images: FrameImage[];
+  timeoutMs: number;
+}) {
+  const systemPrompt = [
+    buildSystemPrompt(question),
+    JSON_OUTPUT_LOCK,
+    "你直接看着三张照片写签：先在心里记下每张图的核心主体与一处边缘细节，再写成五段 content；勿输出看图草稿，勿写「第一张图」等元话语。",
+  ].join("\n");
+
+  const userContent: ChatContentPart[] = [
+    {
+      type: "text",
+      text: [
+        question ? `所问：${question}` : "未填具体问题。",
+        "三张图按顺序对应第一眼 / 第二眼 / 第三眼。",
+        "只返回 JSON：signChar / subTitle / content。",
+      ].join("\n"),
+    },
+  ];
+
+  images.forEach((image, index) => {
+    userContent.push({ type: "text", text: `#${index + 1}` });
+    userContent.push({
+      type: "image_url",
+      image_url: {
+        url: `data:${image.mimeType};base64,${image.data}`,
+        detail: "low",
+      },
+    });
+  });
+
+  return callChatCompletions({
+    config,
+    systemPrompt,
+    userContent,
+    timeoutMs,
+    temperature: 0.6,
+    maxTokens: 700,
+    jsonMode: true,
+  });
+}
+
 export async function POST(request: Request) {
   try {
     const visionConfig = resolveDoubaoVisionConfig();
@@ -375,7 +428,6 @@ export async function POST(request: Request) {
     const images = await Promise.all(
       photos.map(async (file) => {
         const buffer = Buffer.from(await file.arrayBuffer());
-        // 过大的图只截前部无助于解码；直接传整文件，前端已压到 ≤768
         return {
           mimeType: file.type || "image/jpeg",
           data: buffer.toString("base64"),
@@ -383,14 +435,37 @@ export async function POST(request: Request) {
       }),
     );
 
-    console.info(
-      `[divine] step1 豆包看图（单次三图·主体+边缘）… bytes≈${images.reduce((n, img) => n + img.data.length, 0)}`,
-    );
+    const payloadBytes = images.reduce((n, img) => n + img.data.length, 0);
+    console.info(`[divine] oneshot 看图写签… bytes≈${payloadBytes}`);
+
+    let text = "";
+    try {
+      const oneshotStartedAt = Date.now();
+      text = await divineOneShot({
+        config: visionConfig,
+        question,
+        images,
+        timeoutMs: ONESHOT_TIMEOUT_MS,
+      });
+      const oneshotMs = Date.now() - oneshotStartedAt;
+      console.info(`[divine] oneshot 耗时 ${oneshotMs}ms`);
+      return NextResponse.json(extractJson(text));
+    } catch (oneshotError) {
+      console.warn(
+        "[divine] oneshot 失败，回退两步看图+写签",
+        formatCaughtError(oneshotError),
+      );
+    }
+
+    console.info("[divine] fallback step1 豆包看图…");
     const visionStartedAt = Date.now();
     const frames = await describeThreeFrames({
       config: visionConfig,
       images,
-      timeoutMs: VISION_TIMEOUT_MS,
+      timeoutMs: Math.min(
+        VISION_TIMEOUT_MS,
+        Math.max(12_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
+      ),
     });
     const visionMs = Date.now() - visionStartedAt;
     console.info(`[divine] 看图耗时 ${visionMs}ms`);
@@ -401,10 +476,9 @@ export async function POST(request: Request) {
       Math.max(WRITE_MIN_MS, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
     );
     console.info(
-      `[divine] step2 豆包写签（${writeConfig.model}，timeout=${writeTimeoutMs}ms）…`,
+      `[divine] fallback step2 写签（${writeConfig.model}，timeout=${writeTimeoutMs}ms）…`,
     );
     const systemPrompt = `${buildSystemPrompt(question)}\n${JSON_OUTPUT_LOCK}`;
-    let text = "";
     try {
       const writeStartedAt = Date.now();
       text = await callChatCompletions({

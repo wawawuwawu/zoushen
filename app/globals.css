@@ -290,6 +290,28 @@ body {
   display: none;
 }
 
+.zs-wait-status {
+  position: absolute;
+  left: 50%;
+  bottom: max(2.4rem, calc(env(safe-area-inset-bottom) + 1.4rem));
+  z-index: 2;
+  width: min(86vw, 22rem);
+  margin: 0;
+  padding: 0.55rem 0.85rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 229, 102, 0.35);
+  border-radius: 999px;
+  background: rgba(30, 29, 27, 0.55);
+  color: rgba(255, 255, 255, 0.92);
+  font-family: var(--zs-font-pixel);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0.12em;
+  text-align: center;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
 /* 第六幕结果页布局已内联在 AskOracleScreen；此处不再撑高占位 */
 
 /* 手机预览时隐藏 Next 开发角标，避免挡住底部栏 */
