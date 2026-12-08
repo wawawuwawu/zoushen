@@ -40,12 +40,12 @@ function buildJsonOutputLock(forcedSignChar: string) {
   const ch = forcedSignChar || "（词库单字）";
   return `
 只输出一个 JSON 对象，不要 Markdown，不要代码围栏，不要前后说明。
-推荐：{"signChar":"${ch}","subTitle":"五到七字短句","content":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n解读收束……\\n\\n呼应「${ch}」的轻盈问句？"}
-兼容：{"title":"${ch}","subtitle":"五到七字短句","body":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n……\\n\\n……？"}
-signChar 必须恰好是「${ch}」；subTitle 5–7 字；content 五段均用 \\n\\n 分隔。
-前三段（第一眼/第二眼/第三眼）= 干净客观素描，每段约 30–55 字，禁情绪比喻与因果升华抢戏；至少一处角落细节；禁“先有/接着/后来”、禁三眼单换行挤在一起。
-后两段（解读收束 + 轻盈问句）总篇幅须与前三段合计约 1:1：因果串联、能量张力、金句化用与天使数字彩蛋放后段；问句禁审问/催促/负面贴标签。
-外应六象只作内部感应，勿在正文罗列术语。绝对禁止在字段值里出现提示词标签、括号说明、结构小标题。`;
+推荐：{"signChar":"${ch}","subTitle":"有锋芒的五到七字","content":"第一眼……具体物象……\\n\\n第二眼……具体物象……\\n\\n第三眼……具体物象……\\n\\n解读收束（三图反差，冷冽有余味）……\\n\\n呼应「${ch}」的问句？"}
+兼容：{"title":"${ch}","subtitle":"有锋芒的五到七字","body":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n……\\n\\n……？"}
+signChar 必须恰好是「${ch}」；subTitle 5–7 字，禁「轻轻${ch}一下」万能句；content 五段均用 \\n\\n 分隔。
+前三段：每段约 45–75 字，必须写出该张图不可替换的物件/色彩/材质；严禁「物事还在原位」「光线没有催促」等空话；禁同构排比。
+后两段与前三段合计约 1:1：第 4 段约 70–120 字串联三图张力；问句禁审问/鸡汤/负面贴标签。
+外应术语勿罗列。字段值里禁止提示词标签、括号说明、结构小标题。`;
 }
 
 const SIGN_CHAR_SET = new Set<string>(SIGN_CHAR_POOL);
@@ -363,8 +363,8 @@ function buildWriteUserMessage(
     `${IMAGE_LABELS[0]}：${frames[0]}`,
     `${IMAGE_LABELS[1]}：${frames[1]}`,
     `${IMAGE_LABELS[2]}：${frames[2]}`,
-    "严格按 system：content 五段均用空行（\\n\\n）分隔——第一眼 / 第二眼 / 第三眼 / 哲理金句 / 轻盈问句；三眼须为过去—现在—未来强因果（源头伏笔→现状关口→走向契机），严禁“先有/接着/后来”、严禁三眼单换行挤在一起、严禁孤立看图说话；至少一处背景/角落细节；金句禁鸡汤爹味负面标签；问句禁审问/逼问。",
-    `签眼已抽定：signChar 必须是「${forcedSignChar}」；subTitle 与问句须呼应此字。范例勿抄。只返回 JSON：signChar / subTitle / content。`,
+    "严格按 system：content 五段空行分隔。三眼必须各自写出对应帧的具体物件与色彩反差，禁止空洞排比与通用废话；第 4 段冷冽串联三图张力并撑住篇幅；问句呼应签眼。",
+    `签眼已抽定：signChar 必须是「${forcedSignChar}」；subTitle 禁止「轻轻${forcedSignChar}一下」。范例勿抄。只返回 JSON：signChar / subTitle / content。`,
   ].join("\n");
 }
 
@@ -387,7 +387,7 @@ async function divineOneShot({
   const systemPrompt = [
     buildSystemPrompt(question, forcedSignChar, poolForPrompt),
     buildJsonOutputLock(forcedSignChar),
-    "你直接看着三张照片写签：先在心里记下每张图的核心主体与一处边缘细节，再写成五段 content；勿输出看图草稿，勿写「第一张图」等元话语。",
+    "你直接看着三张照片写签：每张图先抓住不可替换的物件、色彩与反差，再写成有密度的五段 content；勿输出看图草稿，勿写「第一张图」等元话语，勿用空洞排比敷衍。",
   ].join("\n");
 
   const userContent: ChatContentPart[] = [
@@ -395,8 +395,8 @@ async function divineOneShot({
       type: "text",
       text: [
         question ? `所问：${question}` : "未填具体问题。",
-        "三张图按顺序对应第一眼 / 第二眼 / 第三眼。",
-        `签眼必须是「${forcedSignChar}」。只返回 JSON：signChar / subTitle / content。`,
+        "三张图按顺序对应第一眼 / 第二眼 / 第三眼；每段必须写进该图具体细节。",
+        `签眼必须是「${forcedSignChar}」；副签与问句要让这个字立得住。只返回 JSON：signChar / subTitle / content。`,
       ].join("\n"),
     },
   ];
