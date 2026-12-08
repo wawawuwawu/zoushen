@@ -16,7 +16,7 @@ type GeminiPart =
   | { inlineData: { mimeType: string; data: string } };
 
 function parseDataUrl(url: string): { mimeType: string; data: string } | null {
-  const match = url.match(/^data:([^;]+);base64,(.+)$/s);
+  const match = url.match(/^data:([^;]+);base64,([\s\S]+)$/);
   if (!match) return null;
   return { mimeType: match[1]!.trim(), data: match[2]!.trim() };
 }
