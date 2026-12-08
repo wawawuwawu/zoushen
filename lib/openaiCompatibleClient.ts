@@ -32,7 +32,11 @@ export async function callChatCompletions({
   extraBody?: Record<string, unknown>;
 }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // timeoutMs<=0：不主动 abort（仍受平台 maxDuration 约束）
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => controller.abort(), timeoutMs)
+      : null;
   const url = `${config.baseUrl}/chat/completions`;
 
   const body: Record<string, unknown> = {
@@ -57,7 +61,7 @@ export async function callChatCompletions({
 
   try {
     console.info(
-      `[chat] POST ${config.model} @ ${config.baseUrl} | provider=${config.provider}`,
+      `[chat] POST ${config.model} @ ${config.baseUrl} | provider=${config.provider} | timeout=${timeoutMs > 0 ? `${timeoutMs}ms` : "off"}`,
     );
 
     const response = await fetch(url, {
@@ -67,7 +71,7 @@ export async function callChatCompletions({
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
-      signal: controller.signal,
+      signal: timeoutMs > 0 ? controller.signal : undefined,
     });
 
     const raw = await response.text();
@@ -111,6 +115,6 @@ export async function callChatCompletions({
     }
     throw error;
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
 }

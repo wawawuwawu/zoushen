@@ -22,8 +22,8 @@ import { shareOrPreviewOracleCard } from "@/lib/shareOracle";
 import { splashUrl, WAIT_SPLASH_SRC } from "@/lib/splashPool";
 
 const MAX_OFFERINGS = 3;
-/** 略短于 Vercel maxDuration=60，避免函数先被平台掐断 */
-const DIVINE_TIMEOUT_MS = 55_000;
+/** 略短于 Vercel maxDuration=60；看图可能接近 50s */
+const DIVINE_TIMEOUT_MS = 58_000;
 const WAIT_MIN_MS = 8_000;
 const LOADING_SRC = splashUrl(WAIT_SPLASH_SRC);
 const SLOT_HINTS = ["第一眼", "第二眼", "第三眼"] as const;
@@ -159,9 +159,10 @@ export function AskOracleScreen({
     orderedOfferings !== null && phase === "idle" && !compressing;
 
   async function makeOffering(file: File): Promise<Offering> {
+    // 三图并发看图：略降分辨率，缩短豆包上传/推理，降低 Abort
     const compressed = await compressImageToJpeg(file, {
-      maxSide: 1024,
-      quality: 0.7,
+      maxSide: 768,
+      quality: 0.65,
     });
     return {
       id: `${compressed.name}-${compressed.lastModified}-${Math.random().toString(36).slice(2, 8)}`,

@@ -11,13 +11,13 @@ export type FrameImage = {
   data: string;
 };
 
-const VISION_SYSTEM = `你是画面素描员。
-每张图必须同时写出：①核心主体（最显眼的主角）；②主体旁的边缘细节/配角/光影。
+/** 短系统提示：单次请求同时写主体+边缘，勿拆成两次调用 */
+const VISION_SYSTEM = `画面素描员。每张图一句：核心主体 + 一处边缘细节/光影。
 ${buildAngelNumberVisionHint()}
-禁止修饰发挥、象征、占卜、心理与情绪。禁止 Markdown。只输出 JSON。`;
+禁比喻、象征、占卜、情绪。只输出 JSON。`;
 
 /**
- * 用豆包视觉模型描述三帧：主体 + 边缘细节。
+ * 单次豆包视觉请求描述三帧（主体+边缘合在同一次调用里）。
  */
 export async function describeThreeFrames({
   config,
@@ -35,25 +35,20 @@ export async function describeThreeFrames({
   const userContent: ChatContentPart[] = [
     {
       type: "text",
-      text: [
-        "下面按顺序给出三张照片。",
-        "每张图输出不超过 40 字的客观素描：先写核心主体，再写旁边的边缘细节/光影/小物。",
-        "若清晰看见 111/1111/222/333/444/555/666/777/888/999 等连续叠数，如实写入素描。",
-        "禁止比喻、解释、推断与情绪词。",
-        '只返回 JSON：{"frames":["素描一","素描二","素描三"]}',
-      ].join("\n"),
+      text: '三张图各≤36字客观素描（主体+边缘）。叠数111–999如实记。禁情绪词。JSON：{"frames":["…","…","…"]}',
     },
   ];
 
   images.forEach((image, index) => {
     userContent.push({
       type: "text",
-      text: `第${index + 1}张`,
+      text: `#${index + 1}`,
     });
     userContent.push({
       type: "image_url",
       image_url: {
         url: `data:${image.mimeType};base64,${image.data}`,
+        // low：加快豆包看图，足够写签用的客观素描
         detail: "low",
       },
     });
@@ -64,8 +59,8 @@ export async function describeThreeFrames({
     systemPrompt: VISION_SYSTEM,
     userContent,
     timeoutMs,
-    temperature: 0.15,
-    maxTokens: 180,
+    temperature: 0.1,
+    maxTokens: 160,
     jsonMode: true,
     extraBody: isVolcengineArk(config.baseUrl)
       ? { thinking: { type: "disabled" } }

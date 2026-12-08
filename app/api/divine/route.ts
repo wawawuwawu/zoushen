@@ -15,9 +15,14 @@ import { callChatCompletions } from "@/lib/openaiCompatibleClient";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/** 看图 + 写签合计须落在 maxDuration 内；前端 fetch 约 55s */
-const VISION_TIMEOUT_MS = 32_000;
-const WRITE_TIMEOUT_MS = 22_000;
+/**
+ * 看图常因三图 base64 上传慢被 32s Abort 掐断。
+ * 给看图更长窗口；写签用「剩余预算」，合计贴近平台 60s。
+ */
+const ROUTE_BUDGET_MS = 58_000;
+const VISION_TIMEOUT_MS = 50_000;
+const WRITE_TIMEOUT_MS = 18_000;
+const WRITE_MIN_MS = 10_000;
 
 const JSON_OUTPUT_LOCK = `
 只输出一个 JSON 对象，不要 Markdown，不要代码围栏，不要前后说明。
@@ -366,9 +371,11 @@ export async function POST(request: Request) {
       );
     }
 
+    const routeStartedAt = Date.now();
     const images = await Promise.all(
       photos.map(async (file) => {
         const buffer = Buffer.from(await file.arrayBuffer());
+        // 过大的图只截前部无助于解码；直接传整文件，前端已压到 ≤768
         return {
           mimeType: file.type || "image/jpeg",
           data: buffer.toString("base64"),
@@ -376,7 +383,9 @@ export async function POST(request: Request) {
       }),
     );
 
-    console.info("[divine] step1 豆包看图（主体+边缘）…");
+    console.info(
+      `[divine] step1 豆包看图（单次三图·主体+边缘）… bytes≈${images.reduce((n, img) => n + img.data.length, 0)}`,
+    );
     const visionStartedAt = Date.now();
     const frames = await describeThreeFrames({
       config: visionConfig,
@@ -387,7 +396,13 @@ export async function POST(request: Request) {
     console.info(`[divine] 看图耗时 ${visionMs}ms`);
     console.info("[divine] step1 frames:", frames);
 
-    console.info(`[divine] step2 豆包写签（${writeConfig.model}）…`);
+    const writeTimeoutMs = Math.min(
+      WRITE_TIMEOUT_MS,
+      Math.max(WRITE_MIN_MS, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
+    );
+    console.info(
+      `[divine] step2 豆包写签（${writeConfig.model}，timeout=${writeTimeoutMs}ms）…`,
+    );
     const systemPrompt = `${buildSystemPrompt(question)}\n${JSON_OUTPUT_LOCK}`;
     let text = "";
     try {
@@ -396,7 +411,7 @@ export async function POST(request: Request) {
         config: writeConfig,
         systemPrompt,
         userContent: buildWriteUserMessage(question, frames),
-        timeoutMs: WRITE_TIMEOUT_MS,
+        timeoutMs: writeTimeoutMs,
         temperature: 0.65,
         maxTokens: 650,
         jsonMode: true,
