@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  Component,
+  useEffect,
+  useRef,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import {
   GodCodexCard,
   sealForPolarity,
@@ -34,7 +41,45 @@ type RecognizeResult = {
   subject_box?: SubjectBox;
 };
 
-export function RecognizeGodScreen() {
+class RecognizeGodErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[recognize-god] render crash", error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="recognize-god-page relative mx-auto flex min-h-[100dvh] w-full flex-col items-center justify-center bg-transparent px-6">
+          <p className="text-center text-[15px] tracking-[0.12em] text-[var(--zs-ink)]">
+            识神页暂时走神了
+          </p>
+          <p className="mt-3 text-center text-[13px] tracking-[0.08em] text-[var(--zs-ink-soft)]">
+            存图或展示出了点岔子，卡片数据还在。可点下方重试，或改用截屏。
+          </p>
+          <button
+            type="button"
+            className="mt-6 border border-[var(--zs-accent)] bg-[var(--zs-accent)] px-6 py-2.5 text-[14px] tracking-[0.18em] text-[var(--zs-accent-ink)]"
+            onClick={() => this.setState({ hasError: false })}
+          >
+            重试
+          </button>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function RecognizeGodScreenInner() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [screen, setScreen] = useState<Screen>("main");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -46,6 +91,7 @@ export function RecognizeGodScreen() {
   const [compressing, setCompressing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
+  const [shareHint, setShareHint] = useState<string | null>(null);
   const [historyCount, setHistoryCount] = useState(0);
   const [historyRecords, setHistoryRecords] = useState<GodCodexRecord[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -219,16 +265,35 @@ export function RecognizeGodScreen() {
       setError("卡片尚未就绪，请稍后再试");
       return;
     }
+    // 不清空 result / resultImage，避免导出失败时卡片消失
     setSharing(true);
+    setError(null);
+    setShareHint("正在生成可保存的图片…");
     try {
-      await shareOrPreviewGodCodex({
+      const mode = await shareOrPreviewGodCodex({
         element,
+        card: data,
         godName: data.god_name,
         filename: `走神识神-${data.god_name}.png`,
-        onPreview: (url) => setSharePreviewUrl(url),
+        onPreview: (url) => {
+          setSharePreviewUrl(url);
+          setShareHint("长按下方图片即可保存到相册或转发给好友");
+        },
       });
+      if (mode.mode === "share") {
+        setShareHint("已打开系统分享；也可长按预览图保存");
+      } else if (mode.mode === "cancelled") {
+        setShareHint("已取消系统分享；可长按预览图保存");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "分享失败");
+      console.error("[recognize-god] share failed", err);
+      // 绝不重置 phase/result
+      setError(
+        err instanceof Error
+          ? `存图失败：${err.message}。请改用手机截屏`
+          : "存图失败，请改用手机截屏",
+      );
+      setShareHint("原卡片仍在，可直接截屏保存");
     } finally {
       setSharing(false);
     }
@@ -252,18 +317,26 @@ export function RecognizeGodScreen() {
     return (
       <div className="fixed inset-0 z-50 flex w-full max-w-[100vw] flex-col bg-[rgba(30,58,95,0.35)] px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
         <p className="mb-5 px-2 text-center text-[14px] leading-6 tracking-[0.08em] text-[var(--zs-ink-soft)]">
-          若系统分享菜单未弹出，可长按下方图片保存到相册
+          {shareHint || "长按下方图片保存到相册；关闭后原卡片仍在"}
         </p>
         <div className="min-h-0 w-full flex-1 overflow-auto">
           <img
             src={sharePreviewUrl}
             alt="图鉴预览"
-            className="mx-auto w-full max-w-sm border border-[rgba(255,255,255,0.45)]"
+            className="mx-auto w-full max-w-sm border border-[rgba(255,255,255,0.45)] bg-white"
+            onError={() => {
+              // 不关 overlay、不清卡片，只提示
+              setShareHint("预览图异常，请关闭后改用手机截屏保存原卡片");
+              setError("预览图损坏，请改用截屏");
+            }}
           />
         </div>
         <button
           type="button"
-          onClick={() => setSharePreviewUrl(null)}
+          onClick={() => {
+            setSharePreviewUrl(null);
+            setShareHint(null);
+          }}
           className="mt-4 w-full border border-[rgba(255,255,255,0.45)] bg-[var(--zs-accent)] py-2.5 text-[14px] tracking-[0.22em] text-[var(--zs-accent-ink)]"
         >
           关闭
@@ -566,7 +639,20 @@ export function RecognizeGodScreen() {
             {error}
           </p>
         ) : null}
+        {shareHint && !sharePreviewUrl ? (
+          <p className="mt-3 max-w-[18rem] text-center text-[12px] tracking-[0.06em] text-[var(--zs-ink-soft)]">
+            {shareHint}
+          </p>
+        ) : null}
       </div>
     </main>
+  );
+}
+
+export function RecognizeGodScreen() {
+  return (
+    <RecognizeGodErrorBoundary>
+      <RecognizeGodScreenInner />
+    </RecognizeGodErrorBoundary>
   );
 }

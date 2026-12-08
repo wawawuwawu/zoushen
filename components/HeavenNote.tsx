@@ -14,6 +14,17 @@ import {
 import { createPortal } from "react-dom";
 import { toPng } from "html-to-image";
 import {
+  assertNotBlankDataUrl,
+  canShareFiles,
+  dataUrlToBlob,
+  isWeChatBrowser,
+  safeExportPixelRatio,
+  waitElementImages,
+  waitImageReady,
+  waitTwoFrames,
+  withTimeout,
+} from "@/lib/exportImageSafe";
+import {
   resolveHeavenNotePeriod,
   type HeavenNotePeriod,
 } from "@/lib/heavenNotePrompt";
@@ -538,57 +549,21 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
     setViewSafe("capture");
   }
 
-  function isWeChatBrowser() {
-    if (typeof navigator === "undefined") return false;
-    return /MicroMessenger/i.test(navigator.userAgent);
-  }
-
-  function canShareFiles(file: File) {
-    return (
-      typeof navigator !== "undefined" &&
-      typeof navigator.share === "function" &&
-      typeof navigator.canShare === "function" &&
-      navigator.canShare({ files: [file] })
-    );
-  }
-
-  async function waitImageReady(img: HTMLImageElement) {
-    if (!img.src) return;
-    if (!img.complete || img.naturalWidth === 0) {
-      await new Promise<void>((resolve, reject) => {
-        const onLoad = () => {
-          cleanup();
-          resolve();
-        };
-        const onError = () => {
-          cleanup();
-          reject(new Error("照片解码失败"));
-        };
-        const cleanup = () => {
-          img.removeEventListener("load", onLoad);
-          img.removeEventListener("error", onError);
-        };
-        img.addEventListener("load", onLoad);
-        img.addEventListener("error", onError);
-      });
-    }
-    if (typeof img.decode === "function") {
-      try {
-        await img.decode();
-      } catch {
-        // 部分机型 decode 抛错但仍可绘制
-      }
-    }
-  }
-
   /** 把任意 src 再画进 canvas，产出稳定同源 JPEG DataURL，规避黑块 */
   async function rasterizeToStableDataUrl(src: string): Promise<string> {
     const img = new Image();
     img.decoding = "async";
+    if (!src.startsWith("data:") && !src.startsWith("blob:")) {
+      img.crossOrigin = "anonymous";
+    }
     img.src = src;
     await waitImageReady(img);
-    const w = Math.max(1, img.naturalWidth || img.width);
-    const h = Math.max(1, img.naturalHeight || img.height);
+    const maxSide = 1280;
+    const nw = Math.max(1, img.naturalWidth || img.width);
+    const nh = Math.max(1, img.naturalHeight || img.height);
+    const scale = Math.min(1, maxSide / Math.max(nw, nh));
+    const w = Math.max(1, Math.round(nw * scale));
+    const h = Math.max(1, Math.round(nh * scale));
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
@@ -597,17 +572,7 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
-    return canvas.toDataURL("image/jpeg", 0.92);
-  }
-
-  function assertUsableDataUrl(dataUrl: string) {
-    if (!dataUrl.startsWith("data:image/")) {
-      throw new Error("截图格式异常");
-    }
-    // 过短几乎一定是空图/坏图
-    if (dataUrl.length < 800) {
-      throw new Error("截图内容过少");
-    }
+    return canvas.toDataURL("image/jpeg", 0.88);
   }
 
   /** 兜底：不依赖 html-to-image，用 canvas 手绘一张可读小纸条 */
@@ -719,7 +684,9 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
       }
     }
 
-    return canvas.toDataURL("image/png");
+    const dataUrl = canvas.toDataURL("image/png");
+    await assertNotBlankDataUrl(dataUrl);
+    return dataUrl;
   }
 
   /** 截图前：照片 → 稳定 DataURL；失败则走 canvas 兜底，避免黑屏白屏 */
@@ -739,18 +706,15 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
       }
     }
 
+    await waitElementImages(root, 3_500);
     root.classList.add("is-capturing");
     try {
-      await new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => resolve());
-        });
-      });
+      await waitTwoFrames();
 
-      const htmlShot = await Promise.race([
+      const htmlShot = await withTimeout(
         toPng(root, {
           cacheBust: true,
-          pixelRatio: Math.min(2, window.devicePixelRatio || 1.5),
+          pixelRatio: safeExportPixelRatio(1.5),
           backgroundColor: "#fffaf0",
           filter: (node) => {
             if (!(node instanceof HTMLElement)) return true;
@@ -759,11 +723,10 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
             return true;
           },
         }),
-        new Promise<string>((_, reject) => {
-          window.setTimeout(() => reject(new Error("截图超时")), 8_000);
-        }),
-      ]);
-      assertUsableDataUrl(htmlShot);
+        8_000,
+        "截图超时",
+      );
+      await assertNotBlankDataUrl(htmlShot);
       return htmlShot;
     } finally {
       root.classList.remove("is-capturing");
@@ -783,96 +746,12 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
     } catch (primaryError) {
       console.warn("[heaven-note] html-to-image 失败，改用 canvas 兜底", primaryError);
       const fallback = await renderFallbackCardPng();
-      assertUsableDataUrl(fallback);
+      await assertNotBlankDataUrl(fallback);
       return fallback;
     }
   }
 
-  async function shareCard() {
-    if (!record) return;
-    setActionBusy("share");
-    setError(null);
-    setActionHint(null);
-    try {
-      const dataUrl = await captureCardPngSafe();
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
-      const file = new File(
-        [blob],
-        `老天奶的小纸条-${record.date}.png`,
-        { type: "image/png" },
-      );
-      const text = wrapHeavenNoteQuotes(record.text);
-      const wechat = isWeChatBrowser();
-
-      // 优先：系统分享图片+文案（非微信且支持 files）
-      if (!wechat && canShareFiles(file)) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: "老天奶的小纸条",
-            text,
-          });
-          setActionHint("已打开系统分享");
-          window.setTimeout(() => setActionHint(null), 1600);
-          return;
-        } catch (err) {
-          if (
-            err instanceof Error &&
-            /AbortError|canceled|cancelled/i.test(err.name + err.message)
-          ) {
-            return;
-          }
-        }
-      }
-
-      // 次优：仅分享文案
-      if (
-        !wechat &&
-        typeof navigator !== "undefined" &&
-        typeof navigator.share === "function"
-      ) {
-        try {
-          await navigator.share({ title: "老天奶的小纸条", text });
-          setActionHint("已分享文案");
-          window.setTimeout(() => setActionHint(null), 1600);
-          return;
-        } catch (err) {
-          if (
-            err instanceof Error &&
-            /AbortError|canceled|cancelled/i.test(err.name + err.message)
-          ) {
-            return;
-          }
-        }
-      }
-
-      // 不支持系统分享（常见于微信）：明确提示 + 分享预览图 + 可复制文案
-      let copiedOk = false;
-      try {
-        await navigator.clipboard.writeText(text);
-        copiedOk = true;
-      } catch {
-        copiedOk = false;
-      }
-      setPreviewMode("share");
-      setPreviewUrl(dataUrl);
-      setActionHint(
-        wechat
-          ? copiedOk
-            ? "微信里暂不支持系统分享，文案已复制，可长按图片转发给好友"
-            : "微信里暂不支持系统分享，请长按图片转发给好友"
-          : copiedOk
-            ? "当前浏览器暂不支持系统分享，文案已复制，可长按图片分享"
-            : "当前浏览器暂不支持系统分享，请长按图片分享",
-      );
-    } catch {
-      setError("分享失败，请改用保存或截屏");
-    } finally {
-      setActionBusy(null);
-    }
-  }
-
+  /** 存图 / 分享：系统分享失败则弹出长按预览，绝不清空当前纸条 */
   async function saveCardImage() {
     if (!record) {
       setError("没有可保存的纸条");
@@ -884,16 +763,63 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
     setActionHint("正在生成可保存的图片…");
     try {
       const dataUrl = await captureCardPngSafe();
+      const blob = await dataUrlToBlob(dataUrl);
+      const file = new File(
+        [blob],
+        `老天奶的小纸条-${record.date}.png`,
+        { type: "image/png" },
+      );
+      const text = wrapHeavenNoteQuotes(record.text);
+      const wechat = isWeChatBrowser();
+
+      if (!wechat && canShareFiles(file)) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "老天奶的小纸条",
+            text,
+          });
+          setPreviewMode("share");
+          setPreviewUrl(dataUrl);
+          setActionHint("已打开系统分享；也可长按预览图保存");
+          return;
+        } catch (err) {
+          if (
+            !(
+              err instanceof Error &&
+              /AbortError|canceled|cancelled/i.test(err.name + err.message)
+            )
+          ) {
+            console.warn("[heaven-note] 系统分享失败，降级预览", err);
+          }
+        }
+      }
+
+      let copiedOk = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copiedOk = true;
+      } catch {
+        copiedOk = false;
+      }
       setPreviewMode("save");
       setPreviewUrl(dataUrl);
-      setActionHint("长按下方图片即可保存到相册");
+      setActionHint(
+        wechat
+          ? copiedOk
+            ? "微信里请长按图片保存；文案已复制"
+            : "微信里请长按下方图片保存到相册"
+          : copiedOk
+            ? "长按图片保存；文案已复制"
+            : "长按下方图片即可保存到相册",
+      );
     } catch (err) {
       console.error("[heaven-note] save failed", err);
-      setPreviewUrl(null);
+      // 不清空 record / 不关卡片，只提示截屏
       const detail =
         err instanceof Error && err.message ? err.message : "未知原因";
-      setError(`保存失败：${detail}`);
-      setActionHint("可改用手机截屏保存这张纸条");
+      setError(`存图失败：${detail}`);
+      setActionHint("原纸条仍在，可直接截屏保存");
     } finally {
       setActionBusy(null);
     }
@@ -1126,7 +1052,6 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
             ) : null}
 
             <div className="mt-3 flex gap-3">
-              {/* 分享暂关：导出黑屏未修好前不露出入口 */}
               <button
                 type="button"
                 disabled={actionBusy !== null}
@@ -1136,7 +1061,9 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
                 }}
                 className="flex-1 border border-[rgba(255,255,255,0.45)] bg-white py-2.5 text-[13px] tracking-[0.14em] text-[var(--zs-accent-ink)] disabled:opacity-40"
               >
-                {actionBusy === "save" ? "生成中…" : "保存"}
+                {actionBusy === "save" || actionBusy === "share"
+                  ? "生成中…"
+                  : "存图 / 分享"}
               </button>
             </div>
 
@@ -1161,14 +1088,18 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
             className="heaven-note-preview__panel"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="heaven-note-preview__title">保存小纸条</p>
-            <p className="heaven-note-preview__hint">长按图片保存到相册</p>
+            <p className="heaven-note-preview__title">
+              {previewMode === "share" ? "分享小纸条" : "存图小纸条"}
+            </p>
+            <p className="heaven-note-preview__hint">
+              {actionHint || "长按图片保存到相册；关闭后原纸条仍在"}
+            </p>
             <img
               src={previewUrl}
               alt="小纸条预览"
               className="heaven-note-preview__img"
               onError={() => {
-                setPreviewUrl(null);
+                // 不关预览层、不清 record，只提示截屏
                 setError("预览图损坏，请改用截屏保存");
                 setActionHint("可直接截下小纸条卡片");
               }}
