@@ -32,9 +32,9 @@ import {
 
 const MAX_OFFERINGS = 3;
 /** 略短于 Vercel maxDuration=60 */
-const DIVINE_TIMEOUT_MS = 58_000;
-/** 仅保留很短底噪，不再人为空等 8 秒 */
-const WAIT_MIN_MS = 1_600;
+const DIVINE_TIMEOUT_MS = 55_000;
+/** 几乎不等底噪，出签尽快露脸 */
+const WAIT_MIN_MS = 600;
 const LOADING_SRC = splashUrl(WAIT_SPLASH_SRC);
 const SLOT_HINTS = ["第一眼", "第二眼", "第三眼"] as const;
 const WAIT_STATUS_STEPS = [
@@ -181,10 +181,10 @@ export function AskOracleScreen({
     orderedOfferings !== null && phase === "idle" && !compressing;
 
   async function makeOffering(file: File): Promise<Offering> {
-    // 三图问卜：再压一档，优先缩短上传与看图耗时
+    // 三图问卜：压到约 512 边长，减上传与豆包视觉耗时
     const compressed = await compressImageToJpeg(file, {
-      maxSide: 640,
-      quality: 0.58,
+      maxSide: 512,
+      quality: 0.52,
     });
     return {
       id: `${compressed.name}-${compressed.lastModified}-${Math.random().toString(36).slice(2, 8)}`,

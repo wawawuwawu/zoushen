@@ -5,12 +5,16 @@ export type ChatContentPart =
   | { type: "text"; text: string }
   | {
       type: "image_url";
-      image_url: { url: string; detail?: "low" | "high" | "auto" };
+      image_url: {
+        url: string;
+        detail?: "low" | "high" | "auto" | "xhigh";
+        /** 火山方舟：限制视觉像素，降低看图耗时 */
+        image_pixel_limit?: { max_pixels?: number; min_pixels?: number };
+      };
     };
 
 /**
  * 统一聊天入口：OpenAI 兼容 chat/completions（火山引擎豆包等）。
- * Gemini 已停用，不再走 Google 原生接口。
  */
 export async function callChatCompletions({
   config,
@@ -21,6 +25,8 @@ export async function callChatCompletions({
   maxTokens = 500,
   jsonMode = true,
   extraBody,
+  /** 豆包优先走低延迟档；不支持或配额满时方舟会自动降级常规 */
+  preferFast = true,
 }: {
   config: AiConfig;
   systemPrompt: string;
@@ -30,6 +36,7 @@ export async function callChatCompletions({
   maxTokens?: number;
   jsonMode?: boolean;
   extraBody?: Record<string, unknown>;
+  preferFast?: boolean;
 }) {
   const controller = new AbortController();
   // timeoutMs<=0：不主动 abort（仍受平台 maxDuration 约束）
@@ -55,8 +62,13 @@ export async function callChatCompletions({
     body.response_format = { type: "json_object" };
   }
 
-  if (isVolcengineArk(config.baseUrl) && !("thinking" in body)) {
-    body.thinking = { type: "disabled" };
+  if (isVolcengineArk(config.baseUrl)) {
+    if (!("thinking" in body)) {
+      body.thinking = { type: "disabled" };
+    }
+    if (preferFast && !("service_tier" in body)) {
+      body.service_tier = "fast";
+    }
   }
 
   try {

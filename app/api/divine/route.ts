@@ -392,35 +392,31 @@ function buildWriteUserMessage(
   ].join("\n");
 }
 
-/** 单次请求：边看三图边写签，省掉「看图→写签」二次往返 */
+/** 单次请求：边看三图边写签；紧凑提示 + 低像素，优先压延迟 */
 async function divineOneShot({
   config,
   question,
   images,
   timeoutMs,
   forcedSignChar,
-  poolForPrompt,
 }: {
   config: AiConfig;
   question: string;
   images: FrameImage[];
   timeoutMs: number;
   forcedSignChar: string;
-  poolForPrompt: string[];
 }) {
-  const systemPrompt = [
-    buildSystemPrompt(question, forcedSignChar, poolForPrompt),
-    buildJsonOutputLock(forcedSignChar),
-    "你直接看着三张照片写签：每张图先抓住不可替换的物件、色彩与反差，再写成有密度的五段 content；勿输出看图草稿，勿写「第一张图」「第一眼」等元话语或机械标签，勿用空洞排比敷衍，勿编造画面没有的东西。",
-  ].join("\n");
+  const systemPrompt = buildSystemPrompt(question, forcedSignChar, undefined, {
+    compact: true,
+  });
 
   const userContent: ChatContentPart[] = [
     {
       type: "text",
       text: [
         question ? `所问：${question}` : "未填具体问题。",
-        "三张图按顺序对应 content 前三段素描；每段必须写进该图具体细节，直接开写，不要用「第一眼/第二眼/第三眼」。",
-        `签眼必须是「${forcedSignChar}」；副签与问句要让这个字立得住。只返回 JSON：signChar / subTitle / content。`,
+        "按图序写 content 前三段；只写看得见的细节；禁「第一眼」标签。",
+        `signChar=「${forcedSignChar}」。只返回 JSON。`,
       ].join("\n"),
     },
   ];
@@ -432,6 +428,8 @@ async function divineOneShot({
       image_url: {
         url: `data:${image.mimeType};base64,${image.data}`,
         detail: "low",
+        // ~512²：足够认主体，显著减视觉 token / 编码时间
+        image_pixel_limit: { max_pixels: 262_144 },
       },
     });
   });
@@ -441,9 +439,10 @@ async function divineOneShot({
     systemPrompt,
     userContent,
     timeoutMs,
-    temperature: 0.6,
-    maxTokens: 700,
+    temperature: 0.55,
+    maxTokens: 560,
     jsonMode: true,
+    preferFast: true,
   });
 }
 
@@ -530,7 +529,6 @@ export async function POST(request: Request) {
         images,
         timeoutMs: oneshotTimeout,
         forcedSignChar,
-        poolForPrompt,
       });
       const oneshotMs = Date.now() - oneshotStartedAt;
       console.info(`[divine] oneshot 耗时 ${oneshotMs}ms provider=doubao`);
@@ -568,7 +566,12 @@ export async function POST(request: Request) {
       Math.max(WRITE_MIN_MS, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
     );
     console.info(`[divine] step2 豆包写签（timeout=${writeTimeoutMs}ms）…`);
-    const systemPrompt = `${buildSystemPrompt(question, forcedSignChar, poolForPrompt)}\n${buildJsonOutputLock(forcedSignChar)}`;
+    const systemPrompt = buildSystemPrompt(
+      question,
+      forcedSignChar,
+      poolForPrompt,
+      { compact: true },
+    );
     try {
       const writeStartedAt = Date.now();
       text = await callChatCompletions({
@@ -576,9 +579,10 @@ export async function POST(request: Request) {
         systemPrompt,
         userContent: buildWriteUserMessage(question, frames, forcedSignChar),
         timeoutMs: writeTimeoutMs,
-        temperature: 0.65,
-        maxTokens: 700,
+        temperature: 0.55,
+        maxTokens: 560,
         jsonMode: true,
+        preferFast: true,
       });
       const writeMs = Date.now() - writeStartedAt;
       console.info(`[divine] 写签耗时 ${writeMs}ms provider=doubao`);

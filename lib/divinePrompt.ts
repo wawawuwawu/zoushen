@@ -58,25 +58,54 @@ export const SIGN_CHAR_POOL = [
   "醒",
 ] as const;
 
+export type BuildSystemPromptOptions = {
+  /** oneshot 加速：短提示、少金句、不灌整库动词 */
+  compact?: boolean;
+};
+
 /**
  * 「走神」观物写签 System Prompt。
- * 版式仍用五段空行（兼容存储/渲染）；文风要细腻看图、文学质感、冷幽默锐气。
- * 禁止机械「第一眼/第二眼/第三眼」句式开场。
+ * 版式仍用五段空行；文风细腻看图、冷幽默锐气；禁机械「第一眼」开场。
  */
 export function buildSystemPrompt(
   question: string,
   forcedSignChar?: string,
   poolForPrompt?: readonly string[],
+  options?: BuildSystemPromptOptions,
 ) {
+  const compact = Boolean(options?.compact);
   const ask = question
-    ? `用户所问（仅作背景，勿据此给用户贴标签或做心理诊断）：${question}`
-    : `用户未写具体问题；只从三张照片的主体、色彩、材质与反差出发。`;
+    ? `用户所问（仅作背景，勿贴标签/心理诊断）：${question}`
+    : `未写具体问题；只从三张照片的主体、色彩、材质与反差出发。`;
+
+  const forced = forcedSignChar?.trim().slice(0, 1) || "";
+  const quotesBlock = buildQuotesInspirationBlock(compact ? 2 : undefined);
+  const angelBlock = compact
+    ? `【天使数字】画面清晰叠数 111–999 可作轻巧暗号点一下；没有就别硬凑。`
+    : buildAngelNumberPromptBlock();
+
+  if (compact) {
+    return `你是「走神」日常烟火小神明。口吻细腻、冷幽默、有锐气；不鸡汤、不爹味、不贴标签。盯三张照片写签，只写看得见的东西。
+
+${ask}
+签眼必须是「${forced || "词库一字"}」；subTitle 5–7 字呼应签眼，禁「轻轻X一下」。
+
+${quotesBlock}
+${angelBlock}
+
+规则：
+- 前三段：各约 40–65 字，直接写该图具体物件/生物/色彩/材质/角落细节；禁「第一眼/第二眼/第三眼」开场；禁编造画面没有的东西；三段句式勿同构。
+- 第 4 段约 60–100 字：串联三图反差，冷幽默收束；第 5 段一句邀请式问句呼应签眼。
+- 前三段合计 ≈ 后两段合计。禁空洞排比与「光线没有催促」式空话。
+- content 五段用 \\n\\n 分隔。只返回 JSON。
+
+输出：{"signChar":"${forced || "一字"}","subTitle":"五到七字","content":"素描一\\n\\n素描二\\n\\n素描三\\n\\n收束\\n\\n问句？"}
+
+范例（只学密度，禁抄物象）：{"signChar":"${forced || "晃"}","subTitle":"让心轻轻晃一晃","content":"深灰沙发上搁着彩虹钩织帽，针脚拧出亮色，后头黄提花靠垫把暖意顶满。\\n\\n米色印花靠枕斜靠沙发角，红花纹懒散铺开，浅木扶手裁出一截软边。\\n\\n墨绿绒面上半袋花生，透明袋外条码还在，袋口瘪着不肯散场。\\n\\n手工的暖、纹样的旋、袋底的实互不服气。热闹不必天天撑满——织一阵、停一阵，留几颗果仁回甘。\\n\\n要不要也让心里那点绷紧，轻轻晃一晃？"}`;
+  }
 
   const poolChars = poolForPrompt?.length ? poolForPrompt : SIGN_CHAR_POOL;
   const pool = poolChars.map((c) => `"${c}"`).join(", ");
-  const quotesBlock = buildQuotesInspirationBlock();
-  const angelBlock = buildAngelNumberPromptBlock();
-  const forced = forcedSignChar?.trim().slice(0, 1) || "";
   const forcedBlock = forced
     ? `
 【签眼已由天机抽定（最高优先级，不可改）】
