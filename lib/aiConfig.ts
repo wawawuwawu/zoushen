@@ -1,13 +1,67 @@
 const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
 const DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3";
+const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
+const DEFAULT_OPENAI_MODEL = "gpt-4o";
+/** Google OpenAI-compatible endpoint（chat/completions + 看图） */
+const DEFAULT_GEMINI_BASE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/openai";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
 export type AiConfig = {
-  provider: "deepseek" | "doubao" | "openai-compatible";
+  provider: "deepseek" | "doubao" | "openai" | "gemini" | "openai-compatible";
   baseUrl: string;
   apiKey: string;
   model: string;
 };
+
+/**
+ * Google Gemini（gemini-2.5-flash 看图+写签）。
+ * Key：process.env.GEMINI_API_KEY。
+ * 有 Key 即返回配置；无 Key 返回 null。
+ */
+export function resolveGeminiConfig(): AiConfig | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
+  if (!apiKey) return null;
+
+  return {
+    provider: "gemini",
+    baseUrl: (
+      process.env.GEMINI_BASE_URL?.trim() || DEFAULT_GEMINI_BASE_URL
+    ).replace(/\/+$/, ""),
+    apiKey,
+    model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
+  };
+}
+
+/**
+ * OpenAI（gpt-4o 看图+写签）。
+ * Key：process.env.zoushen 优先，兼容 OPENAI_API_KEY。
+ */
+export function resolveOpenAiConfig(): AiConfig | null {
+  const apiKey =
+    process.env.zoushen?.trim() ||
+    process.env.OPENAI_API_KEY?.trim() ||
+    "";
+  if (!apiKey) return null;
+
+  return {
+    provider: "openai",
+    baseUrl: (
+      process.env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL
+    ).replace(/\/+$/, ""),
+    apiKey,
+    model: process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
+  };
+}
+
+/**
+ * 外部优先模型：有 GEMINI_API_KEY 用 Gemini；否则若有 OpenAI Key 用 OpenAI。
+ * 都没有则返回 null，调用方走豆包。
+ */
+export function resolvePreferredExternalConfig(): AiConfig | null {
+  return resolveGeminiConfig() ?? resolveOpenAiConfig();
+}
 
 /** DeepSeek 写签（文本） */
 export function resolveDeepseekConfig(): AiConfig | { error: string } {

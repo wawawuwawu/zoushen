@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { resolveDoubaoVisionConfig } from "@/lib/aiConfig";
+import {
+  resolveDoubaoVisionConfig,
+  resolvePreferredExternalConfig,
+} from "@/lib/aiConfig";
+import { runWithPreferredProvider } from "@/lib/aiProvider";
 import {
   buildRecognizeGodSystemPrompt,
   buildRecognizeGodUserPrompt,
@@ -160,10 +164,17 @@ function formatCaughtError(error: unknown) {
 
 export async function POST(request: Request) {
   try {
+    const preferredConfig = resolvePreferredExternalConfig();
     const visionConfig = resolveDoubaoVisionConfig();
-    if ("error" in visionConfig) {
-      console.error("[recognize-god] 豆包配置错误", visionConfig.error);
-      return NextResponse.json({ error: visionConfig.error }, { status: 500 });
+    const doubaoVision = "error" in visionConfig ? null : visionConfig;
+    const fallback = doubaoVision ?? preferredConfig;
+
+    if (!fallback) {
+      const message =
+        ("error" in visionConfig && visionConfig.error) ||
+        "请先配置 GEMINI_API_KEY 或豆包 ARK_API_KEY";
+      console.error("[recognize-god] 无可用模型配置", message);
+      return NextResponse.json({ error: message }, { status: 500 });
     }
 
     const formData = await request.formData();
@@ -176,22 +187,28 @@ export async function POST(request: Request) {
     const mimeType = photo.type || "image/jpeg";
     const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
 
-    console.info("[recognize-god] 豆包识神…");
+    console.info("[recognize-god] 识神…");
     const startedAt = Date.now();
-    const text = await callChatCompletions({
-      config: visionConfig,
-      systemPrompt: buildRecognizeGodSystemPrompt(),
-      userContent: [
-        { type: "text", text: buildRecognizeGodUserPrompt() },
-        {
-          type: "image_url",
-          image_url: { url: dataUrl, detail: "low" },
-        },
-      ],
-      timeoutMs: VISION_TIMEOUT_MS,
-      temperature: 0.75,
-      maxTokens: 800,
-      jsonMode: true,
+    const text = await runWithPreferredProvider({
+      label: "recognize-god",
+      preferred: preferredConfig,
+      fallback,
+      run: (config) =>
+        callChatCompletions({
+          config,
+          systemPrompt: buildRecognizeGodSystemPrompt(),
+          userContent: [
+            { type: "text", text: buildRecognizeGodUserPrompt() },
+            {
+              type: "image_url",
+              image_url: { url: dataUrl, detail: "low" },
+            },
+          ],
+          timeoutMs: VISION_TIMEOUT_MS,
+          temperature: 0.75,
+          maxTokens: 800,
+          jsonMode: true,
+        }),
     });
     console.info(`[recognize-god] 耗时 ${Date.now() - startedAt}ms`);
 

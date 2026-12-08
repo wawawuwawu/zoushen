@@ -97,7 +97,12 @@ export async function callChatCompletions({
         payload.error?.message ||
         `模型请求失败（HTTP ${response.status}${payload.error?.code ? ` / ${payload.error.code}` : ""}）`;
       console.error("[chat] API error", response.status, message);
-      throw new Error(message);
+      // 带上 HTTP 状态，便于上层识别 429 额度并回退豆包
+      throw new Error(
+        response.status === 429
+          ? `HTTP 429 额度/限流：${message}`
+          : `HTTP ${response.status}：${message}`,
+      );
     }
 
     const content = payload.choices?.[0]?.message?.content?.trim();

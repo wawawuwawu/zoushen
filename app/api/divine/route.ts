@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import {
   resolveDoubaoVisionConfig,
   resolveDoubaoWriteConfig,
+  resolvePreferredExternalConfig,
   type AiConfig,
 } from "@/lib/aiConfig";
+import { runWithPreferredProvider } from "@/lib/aiProvider";
 import { describeThreeFrames, type FrameImage } from "@/lib/doubaoVision";
 import {
   buildSystemPrompt,
@@ -398,16 +400,13 @@ async function divineOneShot({
 
 export async function POST(request: Request) {
   try {
+    const preferredConfig = resolvePreferredExternalConfig();
     const visionConfig = resolveDoubaoVisionConfig();
-    if ("error" in visionConfig) {
-      console.error("[divine] 豆包配置错误", visionConfig.error);
-      return NextResponse.json({ error: visionConfig.error }, { status: 500 });
-    }
-
     const writeConfig = resolveDoubaoWriteConfig();
-    if ("error" in writeConfig) {
-      console.error("[divine] 豆包写签配置错误", writeConfig.error);
-      return NextResponse.json({ error: writeConfig.error }, { status: 500 });
+
+    if (!preferredConfig && "error" in visionConfig) {
+      console.error("[divine] 无可用模型配置", visionConfig.error);
+      return NextResponse.json({ error: visionConfig.error }, { status: 500 });
     }
 
     const formData = await request.formData();
@@ -439,33 +438,63 @@ export async function POST(request: Request) {
     console.info(`[divine] oneshot 看图写签… bytes≈${payloadBytes}`);
 
     let text = "";
-    try {
-      const oneshotStartedAt = Date.now();
-      text = await divineOneShot({
-        config: visionConfig,
-        question,
-        images,
-        timeoutMs: ONESHOT_TIMEOUT_MS,
-      });
-      const oneshotMs = Date.now() - oneshotStartedAt;
-      console.info(`[divine] oneshot 耗时 ${oneshotMs}ms`);
-      return NextResponse.json(extractJson(text));
-    } catch (oneshotError) {
-      console.warn(
-        "[divine] oneshot 失败，回退两步看图+写签",
-        formatCaughtError(oneshotError),
-      );
+    const doubaoVision = "error" in visionConfig ? null : visionConfig;
+    const doubaoWrite = "error" in writeConfig ? null : writeConfig;
+
+    // 1) 优先 Gemini（或 OpenAI）单次看图写签；失败/429/超时再豆包 oneshot
+    const oneshotFallback = doubaoVision ?? preferredConfig;
+    if (oneshotFallback) {
+      try {
+        const oneshotStartedAt = Date.now();
+        text = await runWithPreferredProvider({
+          label: "divine/oneshot",
+          preferred: preferredConfig,
+          fallback: oneshotFallback,
+          run: (config) =>
+            divineOneShot({
+              config,
+              question,
+              images,
+              timeoutMs: ONESHOT_TIMEOUT_MS,
+            }),
+        });
+        const oneshotMs = Date.now() - oneshotStartedAt;
+        console.info(`[divine] oneshot 耗时 ${oneshotMs}ms`);
+        return NextResponse.json(extractJson(text));
+      } catch (oneshotError) {
+        console.warn(
+          "[divine] oneshot 失败，回退两步看图+写签",
+          formatCaughtError(oneshotError),
+        );
+      }
     }
 
-    console.info("[divine] fallback step1 豆包看图…");
+    // 2) 两步：看图 + 写签（仍优先 Gemini，再豆包）
+    const visionFallback = doubaoVision ?? preferredConfig;
+    const writeFallback = doubaoWrite ?? preferredConfig;
+    if (!visionFallback || !writeFallback) {
+      const missing =
+        (!visionFallback && "缺少看图模型配置") ||
+        (!writeFallback && "缺少写签模型配置") ||
+        "缺少模型配置";
+      return NextResponse.json({ error: missing }, { status: 500 });
+    }
+
+    console.info("[divine] fallback step1 看图…");
     const visionStartedAt = Date.now();
-    const frames = await describeThreeFrames({
-      config: visionConfig,
-      images,
-      timeoutMs: Math.min(
-        VISION_TIMEOUT_MS,
-        Math.max(12_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
-      ),
+    const frames = await runWithPreferredProvider({
+      label: "divine/vision",
+      preferred: preferredConfig,
+      fallback: visionFallback,
+      run: (config) =>
+        describeThreeFrames({
+          config,
+          images,
+          timeoutMs: Math.min(
+            VISION_TIMEOUT_MS,
+            Math.max(12_000, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
+          ),
+        }),
     });
     const visionMs = Date.now() - visionStartedAt;
     console.info(`[divine] 看图耗时 ${visionMs}ms`);
@@ -476,19 +505,25 @@ export async function POST(request: Request) {
       Math.max(WRITE_MIN_MS, ROUTE_BUDGET_MS - (Date.now() - routeStartedAt)),
     );
     console.info(
-      `[divine] fallback step2 写签（${writeConfig.model}，timeout=${writeTimeoutMs}ms）…`,
+      `[divine] fallback step2 写签（timeout=${writeTimeoutMs}ms）…`,
     );
     const systemPrompt = `${buildSystemPrompt(question)}\n${JSON_OUTPUT_LOCK}`;
     try {
       const writeStartedAt = Date.now();
-      text = await callChatCompletions({
-        config: writeConfig,
-        systemPrompt,
-        userContent: buildWriteUserMessage(question, frames),
-        timeoutMs: writeTimeoutMs,
-        temperature: 0.65,
-        maxTokens: 650,
-        jsonMode: true,
+      text = await runWithPreferredProvider({
+        label: "divine/write",
+        preferred: preferredConfig,
+        fallback: writeFallback,
+        run: (config) =>
+          callChatCompletions({
+            config,
+            systemPrompt,
+            userContent: buildWriteUserMessage(question, frames),
+            timeoutMs: writeTimeoutMs,
+            temperature: 0.65,
+            maxTokens: 650,
+            jsonMode: true,
+          }),
       });
       const writeMs = Date.now() - writeStartedAt;
       console.info(`[divine] 写签耗时 ${writeMs}ms`);

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { resolveDoubaoVisionConfig } from "@/lib/aiConfig";
+import {
+  resolveDoubaoVisionConfig,
+  resolvePreferredExternalConfig,
+} from "@/lib/aiConfig";
+import { runWithPreferredProvider } from "@/lib/aiProvider";
 import {
   normalizeBlessingText,
   pickBlessingFallback,
@@ -105,10 +109,17 @@ function formatCaughtError(error: unknown) {
 
 export async function POST(request: Request) {
   try {
+    const preferredConfig = resolvePreferredExternalConfig();
     const visionConfig = resolveDoubaoVisionConfig();
-    if ("error" in visionConfig) {
-      console.error("[heaven-note] 豆包配置错误", visionConfig.error);
-      return NextResponse.json({ error: visionConfig.error }, { status: 500 });
+    const doubaoVision = "error" in visionConfig ? null : visionConfig;
+    const fallback = doubaoVision ?? preferredConfig;
+
+    if (!fallback) {
+      const message =
+        ("error" in visionConfig && visionConfig.error) ||
+        "请先配置 GEMINI_API_KEY 或豆包 ARK_API_KEY";
+      console.error("[heaven-note] 无可用模型配置", message);
+      return NextResponse.json({ error: message }, { status: 500 });
     }
 
     const formData = await request.formData();
@@ -127,20 +138,26 @@ export async function POST(request: Request) {
 
     console.info(`[heaven-note] 生成小纸条 period=${period}…`);
     const startedAt = Date.now();
-    const text = await callChatCompletions({
-      config: visionConfig,
-      systemPrompt: buildHeavenNoteSystemPrompt(period),
-      userContent: [
-        { type: "text", text: buildHeavenNoteUserPrompt(period) },
-        {
-          type: "image_url",
-          image_url: { url: dataUrl, detail: "low" },
-        },
-      ],
-      timeoutMs: VISION_TIMEOUT_MS,
-      temperature: 0.8,
-      maxTokens: 280,
-      jsonMode: true,
+    const text = await runWithPreferredProvider({
+      label: "heaven-note",
+      preferred: preferredConfig,
+      fallback,
+      run: (config) =>
+        callChatCompletions({
+          config,
+          systemPrompt: buildHeavenNoteSystemPrompt(period),
+          userContent: [
+            { type: "text", text: buildHeavenNoteUserPrompt(period) },
+            {
+              type: "image_url",
+              image_url: { url: dataUrl, detail: "low" },
+            },
+          ],
+          timeoutMs: VISION_TIMEOUT_MS,
+          temperature: 0.8,
+          maxTokens: 280,
+          jsonMode: true,
+        }),
     });
     console.info(`[heaven-note] 耗时 ${Date.now() - startedAt}ms`);
 
