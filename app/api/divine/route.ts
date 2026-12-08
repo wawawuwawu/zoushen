@@ -20,6 +20,11 @@ import {
   callChatCompletions,
   type ChatContentPart,
 } from "@/lib/openaiCompatibleClient";
+import {
+  parseRecentSignChars,
+  pickSignCharUniform,
+  shuffledSignCharPool,
+} from "@/lib/signCharPick";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,14 +36,17 @@ const VISION_TIMEOUT_MS = 28_000;
 const WRITE_TIMEOUT_MS = 18_000;
 const WRITE_MIN_MS = 10_000;
 
-const JSON_OUTPUT_LOCK = `
+function buildJsonOutputLock(forcedSignChar: string) {
+  const ch = forcedSignChar || "（词库单字）";
+  return `
 只输出一个 JSON 对象，不要 Markdown，不要代码围栏，不要前后说明。
-推荐：{"signChar":"搁","subTitle":"往旁边轻轻搁","content":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n解读收束……\\n\\n今天要不要也把正经事往旁边轻轻搁一搁？"}
-兼容：{"title":"搁","subtitle":"往旁边轻轻搁","body":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n……\\n\\n……？"}
-signChar 必须来自动词库单字；subTitle 5–7 字；content 五段均用 \\n\\n 分隔。
+推荐：{"signChar":"${ch}","subTitle":"五到七字短句","content":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n解读收束……\\n\\n呼应「${ch}」的轻盈问句？"}
+兼容：{"title":"${ch}","subtitle":"五到七字短句","body":"第一眼……\\n\\n第二眼……\\n\\n第三眼……\\n\\n……\\n\\n……？"}
+signChar 必须恰好是「${ch}」；subTitle 5–7 字；content 五段均用 \\n\\n 分隔。
 前三段（第一眼/第二眼/第三眼）= 干净客观素描，每段约 30–55 字，禁情绪比喻与因果升华抢戏；至少一处角落细节；禁“先有/接着/后来”、禁三眼单换行挤在一起。
 后两段（解读收束 + 轻盈问句）总篇幅须与前三段合计约 1:1：因果串联、能量张力、金句化用与天使数字彩蛋放后段；问句禁审问/催促/负面贴标签。
 外应六象只作内部感应，勿在正文罗列术语。绝对禁止在字段值里出现提示词标签、括号说明、结构小标题。`;
+}
 
 const SIGN_CHAR_SET = new Set<string>(SIGN_CHAR_POOL);
 
@@ -224,7 +232,7 @@ function normalizeSubtitle(raw: string): string {
   return cleaned;
 }
 
-function extractJson(text: string): DivineResult {
+function extractJson(text: string, forcedSignChar?: string): DivineResult {
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(extractJsonObjectText(text)) as Record<string, unknown>;
@@ -294,8 +302,17 @@ function extractJson(text: string): DivineResult {
     oracle = oracle || split.oracle;
   }
 
-  const keyword = normalizeKeyword(keywordRaw);
-  const subtitle = normalizeSubtitle(subtitleRaw);
+  // 服务端抽定的签眼优先，杜绝模型偏爱「歇/晃」等前几字
+  const forced = forcedSignChar?.trim().slice(0, 1) || "";
+  const keyword = forced && SIGN_CHAR_SET.has(forced)
+    ? forced
+    : normalizeKeyword(keywordRaw);
+  let subtitle = normalizeSubtitle(subtitleRaw);
+  if (forced && subtitle && !subtitle.includes(forced)) {
+    // 副签未点出签眼时，温和补进，仍保持短句
+    const glued = normalizeSubtitle(`${subtitle}${forced}`);
+    subtitle = glued.length <= 7 ? glued : subtitle;
+  }
 
   if (!keyword || !detail || !oracle) {
     console.error("[divine] 原始 content（字段不足）:\n", text);
@@ -338,6 +355,7 @@ function formatCaughtError(error: unknown) {
 function buildWriteUserMessage(
   question: string,
   frames: [string, string, string],
+  forcedSignChar: string,
 ) {
   return [
     question ? `所问：${question}` : "未填具体问题。",
@@ -346,7 +364,7 @@ function buildWriteUserMessage(
     `${IMAGE_LABELS[1]}：${frames[1]}`,
     `${IMAGE_LABELS[2]}：${frames[2]}`,
     "严格按 system：content 五段均用空行（\\n\\n）分隔——第一眼 / 第二眼 / 第三眼 / 哲理金句 / 轻盈问句；三眼须为过去—现在—未来强因果（源头伏笔→现状关口→走向契机），严禁“先有/接着/后来”、严禁三眼单换行挤在一起、严禁孤立看图说话；至少一处背景/角落细节；金句禁鸡汤爹味负面标签；问句禁审问/逼问。",
-    "可内部感应外应六象与色彩材质，但正文勿罗列术语。再定 signChar；subTitle 5–7 字。读感应会心一笑、肩膀放松。范例勿抄。只返回 JSON：signChar / subTitle / content。",
+    `签眼已抽定：signChar 必须是「${forcedSignChar}」；subTitle 与问句须呼应此字。范例勿抄。只返回 JSON：signChar / subTitle / content。`,
   ].join("\n");
 }
 
@@ -356,15 +374,19 @@ async function divineOneShot({
   question,
   images,
   timeoutMs,
+  forcedSignChar,
+  poolForPrompt,
 }: {
   config: AiConfig;
   question: string;
   images: FrameImage[];
   timeoutMs: number;
+  forcedSignChar: string;
+  poolForPrompt: string[];
 }) {
   const systemPrompt = [
-    buildSystemPrompt(question),
-    JSON_OUTPUT_LOCK,
+    buildSystemPrompt(question, forcedSignChar, poolForPrompt),
+    buildJsonOutputLock(forcedSignChar),
     "你直接看着三张照片写签：先在心里记下每张图的核心主体与一处边缘细节，再写成五段 content；勿输出看图草稿，勿写「第一张图」等元话语。",
   ].join("\n");
 
@@ -374,7 +396,7 @@ async function divineOneShot({
       text: [
         question ? `所问：${question}` : "未填具体问题。",
         "三张图按顺序对应第一眼 / 第二眼 / 第三眼。",
-        "只返回 JSON：signChar / subTitle / content。",
+        `签眼必须是「${forcedSignChar}」。只返回 JSON：signChar / subTitle / content。`,
       ].join("\n"),
     },
   ];
@@ -414,6 +436,14 @@ export async function POST(request: Request) {
 
     const formData = await request.formData();
     const question = String(formData.get("question") ?? "").trim().slice(0, 120);
+    const recentSignChars = parseRecentSignChars(
+      formData.get("recentSignChars"),
+    );
+    const forcedSignChar = pickSignCharUniform(recentSignChars);
+    const poolForPrompt = shuffledSignCharPool();
+    console.info(
+      `[divine] 签眼抽定 signChar=${forcedSignChar} recent=[${recentSignChars.join("")}] poolSize=${SIGN_CHAR_POOL.length}`,
+    );
 
     const photos = formData
       .getAll("photos")
@@ -490,6 +520,8 @@ export async function POST(request: Request) {
               question,
               images,
               timeoutMs: ONESHOT_TIMEOUT_MS,
+              forcedSignChar,
+              poolForPrompt,
             }),
         });
         text = oneshot.value;
@@ -498,7 +530,11 @@ export async function POST(request: Request) {
           `[divine] oneshot 耗时 ${oneshotMs}ms provider=${oneshot.meta.provider}`,
         );
         return NextResponse.json(
-          withProvider(extractJson(text), oneshot.meta, "oneshot"),
+          withProvider(
+            extractJson(text, forcedSignChar),
+            oneshot.meta,
+            "oneshot",
+          ),
         );
       } catch (oneshotError) {
         console.warn(
@@ -547,7 +583,7 @@ export async function POST(request: Request) {
     console.info(
       `[divine] fallback step2 写签（timeout=${writeTimeoutMs}ms）…`,
     );
-    const systemPrompt = `${buildSystemPrompt(question)}\n${JSON_OUTPUT_LOCK}`;
+    const systemPrompt = `${buildSystemPrompt(question, forcedSignChar, poolForPrompt)}\n${buildJsonOutputLock(forcedSignChar)}`;
     try {
       const writeStartedAt = Date.now();
       const writeRun = await runWithPreferredProvider({
@@ -558,7 +594,11 @@ export async function POST(request: Request) {
           callChatCompletions({
             config,
             systemPrompt,
-            userContent: buildWriteUserMessage(question, frames),
+            userContent: buildWriteUserMessage(
+              question,
+              frames,
+              forcedSignChar,
+            ),
             timeoutMs: writeTimeoutMs,
             temperature: 0.65,
             maxTokens: 650,
@@ -574,7 +614,11 @@ export async function POST(request: Request) {
         `[divine] 两步合计 ${visionMs + writeMs}ms（看图=${visionRun.meta.provider} 写签=${writeRun.meta.provider}）`,
       );
       return NextResponse.json(
-        withProvider(extractJson(text), writeRun.meta, "two-step"),
+        withProvider(
+          extractJson(text, forcedSignChar),
+          writeRun.meta,
+          "two-step",
+        ),
       );
     } catch (error) {
       if (text) console.error("[divine] 原始 content（最终失败）:\n", text);

@@ -26,6 +26,10 @@ import {
   modelMarkLabel,
   providerToModelMark,
 } from "@/lib/modelMark";
+import {
+  readRecentSignChars,
+  rememberSignChar,
+} from "@/lib/signCharPick";
 
 const MAX_OFFERINGS = 3;
 /** 略短于 Vercel maxDuration=60 */
@@ -304,13 +308,15 @@ export function AskOracleScreen({
     try {
       const formData = new FormData();
       formData.append("question", question.trim());
+      const recentSignChars = readRecentSignChars();
+      formData.append("recentSignChars", JSON.stringify(recentSignChars));
       saveAskMemory(question.trim());
       orderedOfferings.forEach((item, index) => {
         formData.append("photos", item.file, `photo-${index + 1}.jpg`);
       });
 
       console.info(
-        `[divine] 开始请求 /api/divine photos=${orderedOfferings.length}`,
+        `[divine] 开始请求 /api/divine photos=${orderedOfferings.length} recent=[${recentSignChars.join("")}]`,
       );
       const response = await fetch("/api/divine", {
         method: "POST",
@@ -368,6 +374,7 @@ export function AskOracleScreen({
       setResultCreatedAt(createdAt);
       setResultImages(images);
       setPhase("result");
+      rememberSignChar(data.keyword);
       trackSilent("divine_success");
 
       try {
@@ -402,7 +409,10 @@ export function AskOracleScreen({
       );
       usedLocalFallback = true;
 
-      const fallback = buildLocalDivineFallback(question.trim());
+      const fallback = buildLocalDivineFallback(
+        question.trim(),
+        readRecentSignChars(),
+      );
       const createdAt = Date.now();
       let images: string[] = [];
       try {
@@ -431,6 +441,7 @@ export function AskOracleScreen({
       setResultImages(images);
       setError(`天意线路不稳（${apiErrorMessage}），已用本地轻签 · L`);
       setPhase("result");
+      rememberSignChar(fallback.keyword);
       trackSilent("divine_success");
 
       try {
