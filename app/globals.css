@@ -38,8 +38,7 @@ html {
   line-height: 1.65;
 }
 
-body,
-.zs-pixel {
+body {
   min-height: 100dvh;
   color: var(--zs-ink);
   background-color: var(--zs-paper);
@@ -47,6 +46,21 @@ body,
   font-size: 16px;
   line-height: 1.65;
   /* 油印体保留轻微抗锯齿，比像素字更耐读 */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/*
+ * 字体工具类：严禁带 min-height/背景。
+ * 旧版与 body 共用规则时，弹窗标题会被拉成 100dvh 色条（手机竖屏白窄条）。
+ */
+.zs-pixel {
+  min-height: 0 !important;
+  max-height: none;
+  background: transparent !important;
+  background-color: transparent !important;
+  font-family: var(--zs-font-pixel);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -615,32 +629,150 @@ nextjs-portal {
   color: var(--zs-accent-ink);
 }
 
-/* —— 识神主屏：手机竖屏撑满可用宽，避免白卡被挤成窄条 —— */
+/* —— 识神主屏 / 出窍弹层 —— */
 .recognize-god-page {
   width: 100%;
   max-width: 28rem;
   margin-inline: auto;
   box-sizing: border-box;
   min-width: 0;
+  overflow-x: hidden;
+}
+
+.chuchiao-teaser {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top))
+    max(1.25rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom))
+    max(1.25rem, env(safe-area-inset-left));
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: rgba(30, 58, 95, 0.38);
+  overscroll-behavior: contain;
+}
+
+.chuchiao-teaser__panel {
+  position: relative;
+  box-sizing: border-box;
+  width: min(100%, 20rem);
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0 !important;
+  margin: auto;
+  padding: 1.5rem 1.25rem 1.35rem;
+  border: 1px solid rgba(255, 229, 102, 0.75);
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(30, 58, 95, 0.18);
+  overflow: hidden;
+}
+
+.chuchiao-teaser__title,
+.chuchiao-teaser__body,
+.chuchiao-teaser__hint {
+  min-height: 0 !important;
+  max-width: 100%;
+  background: transparent !important;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.chuchiao-teaser__title {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0 1.5rem;
+  color: var(--zs-paper-deep);
+  font-family: var(--zs-font-pixel);
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+.chuchiao-teaser__body {
+  margin: 1.25rem 0 0;
+  color: var(--zs-accent-ink);
+  font-family: var(--zs-font-pixel);
+  font-size: 13px;
+  line-height: 1.85;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.chuchiao-teaser__hint {
+  margin: 1rem 0 0;
+  color: rgba(30, 58, 95, 0.45);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  text-align: center;
+}
+
+.chuchiao-teaser__hint.is-active {
+  color: var(--zs-paper-deep);
+}
+
+.chuchiao-teaser__enter {
+  display: block;
+  width: 100%;
+  margin-top: 1.25rem;
+  border: 1px solid var(--zs-accent);
+  background: var(--zs-accent);
+  padding: 0.65rem 0.75rem;
+  color: var(--zs-accent-ink);
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  line-height: 1.3;
+  text-align: center;
 }
 
 @media (max-width: 767px) {
   .recognize-god-page {
-    max-width: 100%;
-  }
-
-  .chuchiao-teaser {
-    width: 100vw;
-    max-width: 100%;
+    width: 100%;
+    max-width: 100% !important;
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
   }
 
   .chuchiao-teaser__panel {
     width: 100%;
-    max-width: none;
+    max-width: 100%;
   }
 
   .god-codex-card {
-    max-width: 100%;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .god-omikuji {
+    height: auto;
+    min-height: 200px;
+    max-height: none;
+    gap: 8px;
+  }
+
+  .god-omikuji__label-col,
+  .god-omikuji__body-col {
+    height: auto;
+    min-height: 180px;
+    max-height: 220px;
+  }
+
+  .god-title-name {
+    font-size: clamp(22px, 7vw, 26px);
   }
 }
 
@@ -1964,7 +2096,7 @@ nextjs-portal {
   white-space: nowrap;
 }
 
-/* 抽取层：贴底全宽底板，避免手机竖屏被祖先裁成左侧白窄条 */
+/* 抽取层：贴底全宽底板（用 inset+100%，忌 100vw 造成横溢） */
 .heaven-note-capture {
   position: fixed;
   inset: 0;
@@ -1973,9 +2105,9 @@ nextjs-portal {
   align-items: flex-end;
   justify-content: center;
   box-sizing: border-box;
-  width: 100vw;
+  width: 100%;
   max-width: 100%;
-  min-height: 100dvh;
+  min-height: 100%;
   padding: max(0.75rem, env(safe-area-inset-top))
     max(1rem, env(safe-area-inset-right))
     max(1rem, env(safe-area-inset-bottom))
@@ -1988,17 +2120,86 @@ nextjs-portal {
 }
 
 .heaven-note-capture__panel {
-  width: 100%;
-  max-width: 28rem;
+  width: min(100%, 28rem);
+  max-width: 100%;
   flex: 0 0 auto;
   box-sizing: border-box;
+  min-height: 0 !important;
   border: 1px solid rgba(255, 229, 102, 0.55);
   background: #ffffff;
   padding: 1.25rem 1.25rem 1.15rem;
   box-shadow: 0 12px 32px rgba(30, 58, 95, 0.18);
+  overflow: hidden;
 }
 
-/* 弹层：真正视口居中，内容过高时可滚动，勿被旧偏移顶出底边 */
+.heaven-note-capture__panel,
+.heaven-note-capture__panel * {
+  min-height: 0 !important;
+}
+
+.heaven-note-capture__panel p,
+.heaven-note-capture__panel button {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  background: transparent;
+}
+
+.heaven-note-capture__title {
+  margin: 0;
+  color: var(--zs-accent-ink);
+  font-family: var(--zs-font-pixel);
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: 0.14em;
+}
+
+.heaven-note-capture__desc {
+  margin: 0;
+  color: rgba(30, 58, 95, 0.72);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+}
+
+.heaven-note-capture__actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.heaven-note-capture__actions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid rgba(30, 58, 95, 0.18);
+  background: #ffffff;
+  padding: 0.65rem 0.5rem;
+  color: var(--zs-accent-ink);
+  font-size: 13px;
+  line-height: 1.3;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+.heaven-note-capture__actions > button:disabled {
+  opacity: 0.4;
+}
+
+.heaven-note-capture__back {
+  flex-shrink: 0;
+  border: 1px solid rgba(30, 58, 95, 0.18);
+  background: #ffffff;
+  padding: 0.35rem 0.75rem;
+  color: var(--zs-accent-ink);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
+}
+
+/* 弹层：真正视口居中，内容过高时可滚动 */
 .heaven-note-modal {
   position: fixed;
   inset: 0;
@@ -2007,9 +2208,9 @@ nextjs-portal {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 100vw;
+  width: 100%;
   max-width: 100%;
-  min-height: 100dvh;
+  min-height: 100%;
   padding: max(0.75rem, env(safe-area-inset-top))
     max(1rem, env(safe-area-inset-right))
     max(1rem, env(safe-area-inset-bottom))
@@ -2022,8 +2223,8 @@ nextjs-portal {
 }
 
 .heaven-note-modal__panel {
-  width: 100%;
-  max-width: 24rem;
+  width: min(100%, 24rem);
+  max-width: 100%;
   max-height: min(92dvh, 920px);
   margin: auto;
   flex: 0 1 auto;
@@ -2031,15 +2232,20 @@ nextjs-portal {
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  min-height: 0;
+  min-height: 0 !important;
   min-width: 0;
+}
+
+.heaven-note-modal__panel,
+.heaven-note-modal__panel * {
+  min-height: 0 !important;
 }
 
 @media (max-width: 767px) {
   .heaven-note-capture__panel,
   .heaven-note-modal__panel {
     width: 100%;
-    max-width: none;
+    max-width: 100%;
   }
 
   .heaven-note-modal {
@@ -2048,6 +2254,22 @@ nextjs-portal {
 
   .heaven-note-modal__panel {
     max-height: min(88dvh, 920px);
+  }
+
+  .heaven-note-card__text,
+  .heaven-note-card__blessing-body,
+  .heaven-note-card__title {
+    writing-mode: horizontal-tb !important;
+    text-orientation: mixed !important;
+    white-space: normal !important;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    line-height: 1.7;
+  }
+
+  .heaven-note-card__text {
+    font-size: 14px;
+    letter-spacing: 0.04em;
   }
 }
 
@@ -2235,6 +2457,11 @@ nextjs-portal {
   font-size: 14px;
   line-height: 1.75;
   letter-spacing: 0.04em;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .heaven-note-card__blessing {

@@ -275,7 +275,7 @@ export function RecognizeGodScreen() {
   if (screen === "history") {
     return (
       <>
-        <main className="recognize-god-page relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-transparent px-4 pt-14 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
+        <main className="recognize-god-page relative mx-auto flex min-h-[100dvh] w-full flex-col bg-transparent px-4 pt-14 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
           <div className="mb-6 flex items-center justify-between">
             <button
               type="button"
@@ -410,8 +410,8 @@ export function RecognizeGodScreen() {
 
   if (phase === "loading") {
     return (
-      <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col items-center justify-center overflow-hidden bg-transparent px-6">
-        <p className="max-w-[16rem] text-center text-[14px] leading-[1.75] tracking-[0.12em] text-[var(--zs-ink)]">
+      <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-transparent px-6">
+        <p className="max-w-[16rem] break-words text-center text-[14px] leading-[1.75] tracking-[0.12em] text-[var(--zs-ink)]">
           正在拨开烟火气，辨认真身……
         </p>
         <p className="mt-4 text-[12px] tracking-[0.18em] text-[var(--zs-accent)]">
@@ -435,7 +435,7 @@ export function RecognizeGodScreen() {
 
     return (
       <>
-        <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col overflow-x-hidden overflow-y-auto bg-transparent px-4 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-x-hidden overflow-y-auto bg-transparent px-4 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() => void openHistory()}
@@ -443,12 +443,12 @@ export function RecognizeGodScreen() {
           >
             图鉴{historyCount > 0 ? ` · ${historyCount}` : ""}
           </button>
-          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden pt-12">
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto pt-12">
             <GodCodexCard
               ref={resultCardRef}
               motion="live"
               data={cardData}
-              className="w-full max-w-[min(100%,390px)] shrink-0"
+              className="w-full max-w-full shrink-0"
             />
           </div>
           <div className="god-codex-actions mt-3 grid shrink-0 grid-cols-2 gap-2.5">
@@ -475,7 +475,7 @@ export function RecognizeGodScreen() {
   }
 
   return (
-    <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col overflow-hidden bg-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <button
         type="button"
         onClick={() => void openHistory()}
@@ -485,7 +485,7 @@ export function RecognizeGodScreen() {
       </button>
 
       <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center px-2 pt-14">
-        <p className="zs-kai mx-auto mb-5 max-w-[18rem] px-1 text-center text-[16px] leading-[1.75] tracking-[0.08em] text-[var(--zs-ink)]">
+        <p className="zs-kai mx-auto mb-5 w-full max-w-[18rem] break-words px-1 text-center text-[16px] leading-[1.75] tracking-[0.08em] text-[var(--zs-ink)]">
           拍一张人物或动物
           <br />
           识别ta体内住着哪尊烟火神明
@@ -501,7 +501,7 @@ export function RecognizeGodScreen() {
             <button
               type="button"
               onClick={clearPhoto}
-              className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[rgba(30,58,95,0.72)] text-[12px] text-white"
+              className="absolute top-1.5 right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[rgba(30,58,95,0.72)] text-[12px] text-white"
             >
               ×
             </button>

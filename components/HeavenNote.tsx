@@ -754,9 +754,7 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="zs-pixel text-[14px] tracking-[0.16em] text-[var(--zs-accent-ink)]">
-                抽一张小纸条
-              </p>
+              <p className="heaven-note-capture__title">抽一张小纸条</p>
               <button
                 type="button"
                 disabled={sheetLocked}
@@ -764,12 +762,12 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
                   e.stopPropagation();
                   closeAll();
                 }}
-                className="border border-[rgba(255,255,255,0.45)] bg-white px-3 py-1.5 text-[12px] tracking-[0.14em] text-[var(--zs-accent-ink)] disabled:opacity-40"
+                className="heaven-note-capture__back"
               >
                 返回
               </button>
             </div>
-            <p className="text-[12px] leading-5 tracking-[0.06em] text-[var(--zs-ink-soft)]">
+            <p className="heaven-note-capture__desc">
               拍一张或选一张身边的照片。每天只能抽一次。
             </p>
             {error ? (
@@ -783,18 +781,17 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
                     e.stopPropagation();
                     retryCapture();
                   }}
-                  className="mt-2 w-full border border-[rgba(255,255,255,0.45)] bg-white py-2 text-[12px] tracking-[0.14em] text-[var(--zs-accent-ink)]"
+                  className="mt-2 w-full border border-[rgba(30,58,95,0.18)] bg-white py-2 text-[12px] tracking-[0.14em] text-[var(--zs-accent-ink)]"
                 >
                   再试一次
                 </button>
               </div>
             ) : null}
-            <div className="mt-5 flex gap-3">
+            <div className="heaven-note-capture__actions">
               <button
                 type="button"
                 disabled={sheetLocked}
                 onClick={openCameraPicker}
-                className="flex-1 border border-[rgba(255,255,255,0.45)] bg-white py-2.5 text-[13px] tracking-[0.14em] text-[var(--zs-accent-ink)] disabled:opacity-40"
               >
                 {sheetLocked ? "生成中…" : "拍照"}
               </button>
@@ -802,7 +799,6 @@ export function HeavenNote({ visible = true }: HeavenNoteProps) {
                 type="button"
                 disabled={sheetLocked}
                 onClick={openAlbumPicker}
-                className="flex-1 border border-[rgba(255,255,255,0.45)] bg-[rgba(255,255,255,0.22)] py-2.5 text-[13px] tracking-[0.14em] text-[var(--zs-ink-soft)] disabled:opacity-40"
               >
                 相册
               </button>
