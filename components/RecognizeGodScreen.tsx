@@ -8,6 +8,7 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from "react";
+import { DivineWaitStatus } from "@/components/DivineWaitStatus";
 import {
   GodCodexCard,
   sealForPolarity,
@@ -486,13 +487,12 @@ function RecognizeGodScreenInner() {
 
   if (phase === "loading") {
     return (
-      <main className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-transparent px-6">
-        <p className="max-w-[16rem] break-words text-center text-[14px] leading-[1.75] tracking-[0.12em] text-[var(--zs-ink)]">
-          正在拨开烟火气，辨认真身……
-        </p>
-        <p className="mt-4 text-[12px] tracking-[0.18em] text-[var(--zs-accent)]">
-          · · ·
-        </p>
+      <main
+        className="recognize-god-page relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-transparent px-6"
+        aria-busy="true"
+        aria-label="正在接收天意"
+      >
+        <DivineWaitStatus variant="centered" />
       </main>
     );
   }

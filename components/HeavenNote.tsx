@@ -29,6 +29,10 @@ import {
   type HeavenNotePeriod,
 } from "@/lib/heavenNotePrompt";
 import { compressImageToJpeg } from "@/lib/compressImage";
+import {
+  DIVINE_WAIT_HINT,
+  DIVINE_WAIT_TITLE,
+} from "@/lib/divineWaitCopy";
 import { pickBlessingFallback } from "@/lib/heavenNoteBlessings";
 import { formatHeavenNoteDateStamp } from "@/lib/heavenNoteDate";
 import {
@@ -962,9 +966,18 @@ function HeavenNoteInner({ visible = true }: HeavenNoteProps) {
               onChange={(e) => onFilePicked(e, "album")}
             />
             {view === "loading" ? (
-              <p className="mt-4 text-center text-[12px] tracking-[0.1em] text-[var(--zs-ink-soft)]">
-                老天奶正在折纸条…
-              </p>
+              <div
+                className="mt-4 text-center"
+                role="status"
+                aria-live="polite"
+              >
+                <p className="text-[13px] tracking-[0.08em] text-[var(--zs-ink)]">
+                  {DIVINE_WAIT_TITLE}
+                </p>
+                <p className="mt-2 text-[12px] tracking-[0.1em] text-[var(--zs-accent)]">
+                  {DIVINE_WAIT_HINT}
+                </p>
+              </div>
             ) : null}
           </div>
         </div>

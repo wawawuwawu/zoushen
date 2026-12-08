@@ -15,7 +15,7 @@ export const SPLASH_SRC = SPLASH_POOL[0];
 export const WAIT_SPLASH_SRC = "/splash5.webp" as const;
 
 const LAST_SPLASH_KEY = "zoushen:prologue-last-splash-v1";
-export const SPLASH_CACHE_BUST = "v=9";
+export const SPLASH_CACHE_BUST = "v=10";
 
 export function splashUrl(src: string): string {
   return `${src}?${SPLASH_CACHE_BUST}`;

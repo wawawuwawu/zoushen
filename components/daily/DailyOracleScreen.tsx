@@ -31,6 +31,10 @@ import {
   pickSynchronicityRelic,
   type ShakeProfile,
 } from "@/lib/synchronicityDrop";
+import {
+  DIVINE_WAIT_HINT,
+  DIVINE_WAIT_TITLE,
+} from "@/lib/divineWaitCopy";
 import { gustWindSound, startWindSound, stopWindSound } from "@/lib/windAudio";
 
 type Phase = "tree" | "falling" | "card" | "journal";
@@ -614,9 +618,14 @@ export function DailyOracleScreen() {
         ) : null}
 
         {loadingOracle && phase === "falling" ? (
-          <p className="mt-4 text-center text-[12px] tracking-[0.18em] text-[var(--zs-ink-mute)]">
-            风里有话…
-          </p>
+          <div className="mt-4 text-center" role="status" aria-live="polite">
+            <p className="text-[13px] tracking-[0.08em] text-[var(--zs-ink)]">
+              {DIVINE_WAIT_TITLE}
+            </p>
+            <p className="mt-2 text-[12px] tracking-[0.1em] text-[var(--zs-accent)]">
+              {DIVINE_WAIT_HINT}
+            </p>
+          </div>
         ) : null}
       </div>
 

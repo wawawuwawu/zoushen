@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { DivineWaitStatus } from "@/components/DivineWaitStatus";
 import {
   OracleCard,
   displayKeyword,
@@ -37,10 +38,6 @@ const DIVINE_TIMEOUT_MS = 58_000;
 const WAIT_MIN_MS = 1_600;
 const LOADING_SRC = splashUrl(WAIT_SPLASH_SRC);
 const SLOT_HINTS = ["第一眼", "第二眼", "第三眼"] as const;
-const WAIT_COPY = {
-  title: "你猜猜老天奶想跟你说什么？",
-  hint: "本意天意接收需等待约20秒",
-} as const;
 
 type AskOracleScreenProps = {
   prologueDone?: boolean;
@@ -599,10 +596,7 @@ export function AskOracleScreen({
         ) : (
           <div className="zs-wait-placeholder" aria-hidden="true" />
         )}
-        <div className="zs-wait-status" role="status">
-          <p className="zs-wait-status__title">{WAIT_COPY.title}</p>
-          <p className="zs-wait-status__hint">{WAIT_COPY.hint}</p>
-        </div>
+        <DivineWaitStatus variant="overlay" />
       </main>
     );
   }
