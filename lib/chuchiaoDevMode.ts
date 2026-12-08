@@ -1,6 +1,6 @@
 const STORAGE_KEY = "chuchiao_dev_mode";
 
-/** 本机 / 局域网预览：设计师默开识神通道 */
+/** 本机 / 局域网预览判定（历史兼容；现默认全量开放识神） */
 export function isLocalChuchiaoHost(): boolean {
   if (typeof window === "undefined") return false;
   const host = window.location.hostname;
