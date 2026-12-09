@@ -1,7 +1,8 @@
-import { SIGN_CHAR_POOL } from "@/lib/divinePrompt";
+import { SIGN_CHAR_POOL } from "@/lib/signCharArcana";
 
-const RECENT_LIMIT = 8;
-export const SIGN_CHAR_RECENT_STORAGE_KEY = "zoushen:sign-char-recent-v1";
+/** 22 字库：避开最近约 1/3，减少连抽重复 */
+const RECENT_LIMIT = 7;
+export const SIGN_CHAR_RECENT_STORAGE_KEY = "zoushen:sign-char-recent-v2";
 
 const POOL = [...SIGN_CHAR_POOL];
 
@@ -49,13 +50,14 @@ export function parseRecentSignChars(raw: unknown): string[] {
 }
 
 /**
- * 从完整 50 字库均匀抽取；尽量避开 recent（最近 5～8 次）。
+ * 从 22 字库均匀抽取；尽量避开 recent（最近若干次）。
  * 若 recent 几乎盖满字库，则只避开最近 3 次，仍保证有字可选。
  */
 export function pickSignCharUniform(recent: string[] = []): string {
+  const poolSet = new Set<string>(POOL);
   const recentClean = recent
     .map((ch) => ch.trim())
-    .filter((ch) => ch.length === 1)
+    .filter((ch) => ch.length === 1 && poolSet.has(ch))
     .slice(-RECENT_LIMIT);
 
   const avoid = new Set(recentClean);
