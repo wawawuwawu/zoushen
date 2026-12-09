@@ -413,24 +413,32 @@ export function AskOracleScreen({
     if (!sharePreviewUrl) return null;
 
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-[var(--zs-paper)] px-4 pt-10 pb-8">
-        <p className="select-none mb-5 px-2 text-center text-[14px] leading-6 tracking-[0.08em] text-[var(--zs-ink-soft)]">
-          若系统分享菜单未弹出，可长按下方图片保存到相册
-        </p>
+      <div
+        className="fixed inset-0 z-50 flex flex-col bg-[var(--zs-paper)] px-4 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="签卡预览"
+      >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="select-none min-w-0 flex-1 text-[12px] leading-5 tracking-[0.08em] text-[var(--zs-ink-soft)]">
+            长按图片保存到相册，或直接分享
+          </p>
+          <button
+            type="button"
+            onClick={() => setSharePreviewUrl(null)}
+            className="shrink-0 border border-[rgba(255,255,255,0.4)] bg-transparent px-3 py-1.5 text-[12px] tracking-[0.14em] text-[var(--zs-ink)]"
+          >
+            关闭
+          </button>
+        </div>
         <div className="min-h-0 flex-1 overflow-auto">
           <img
             src={sharePreviewUrl}
-            alt="签卡预览"
-            className="mx-auto w-full max-w-sm border border-[#d9cfc3]"
+            alt="签卡海报"
+            className="mx-auto block w-full max-w-sm"
+            draggable={false}
           />
         </div>
-        <button
-          type="button"
-          onClick={() => setSharePreviewUrl(null)}
-          className="mt-5 border border-[rgba(255,255,255,0.45)] bg-[var(--zs-accent)] py-3 text-[14px] tracking-[0.22em] text-[var(--zs-accent-ink)]"
-        >
-          关闭预览
-        </button>
       </div>
     );
   }
