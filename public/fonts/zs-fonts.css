@@ -1,29 +1,29 @@
 /**
  * 走神 · 本地字体
- * 迫真打字油印體 → /fonts/pozhen-oilprint.woff2（GB2312 常用子集，约 4.4MB）
- * 完整源文件：仓库根目录 fonts-source/pozhen-oilprint.ttf（约 35MB，不进 public，勿挂 @font-face）
+ * 台北黑体 Taipei Sans TC → /fonts/taipei-sans-*.woff2（GB2312 常用子集）
+ * 完整源文件：fonts-source/TaipeiSansTCBeta-*.ttf（仅本地留存，勿挂 @font-face）
  */
 
 @font-face {
-  font-family: "ZS Oilprint";
+  font-family: "Taipei Sans TC";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url("/fonts/pozhen-oilprint.woff2") format("woff2");
+  src: url("/fonts/taipei-sans-regular.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "ZS Oilprint";
+  font-family: "Taipei Sans TC";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
-  src: url("/fonts/pozhen-oilprint.woff2") format("woff2");
+  src: url("/fonts/taipei-sans-regular.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "ZS Oilprint";
+  font-family: "Taipei Sans TC";
   font-style: normal;
   font-display: swap;
   font-weight: 700;
-  src: url("/fonts/pozhen-oilprint.woff2") format("woff2");
+  src: url("/fonts/taipei-sans-bold.woff2") format("woff2");
 }

@@ -11,7 +11,7 @@
 - 拒绝传统工具 App 的说教感、任务打卡感、进度条与「今日待办」式压迫。
 - UI / 文案 / 交互都应保留留白、不确定感与神性距离，不要做成效率工具或心理测评产品。
 - 视觉基调：灵性神经病风天蓝底 `#4BA8F7` + 粉外框 `#F5A8AB` + 手绘勾边 + 黄跳色 `#FFE566`；照片竖版 `3/4`。签文长文仍落在白卡片上保可读；识神黑神卡可用玄墨底 `#1E1D1B`。
-- 全站字体：本地迫真打字油印體 `public/fonts/pozhen-oilprint.woff2`（`ZS Oilprint`，见 `public/fonts/zs-fonts.css`；完整源 `fonts-source/pozhen-oilprint.ttf` 仅本地留存）；禁外网 CDN 字体；字号优先偶数（12/14/16…）；油印体可轻微抗锯齿，缺字回落系统黑体。
+- 全站字体：本地台北黑体 `public/fonts/taipei-sans-regular.woff2` / `taipei-sans-bold.woff2`（`Taipei Sans TC`，见 `public/fonts/zs-fonts.css`；完整源 `fonts-source/TaipeiSansTCBeta-*.ttf` 仅本地留存，可用 `scripts/subset-taipei-font.py` 重生子集）；禁外网 CDN 字体；字号优先偶数（12/14/16…）；缺字回落系统黑体。
 - 观物六幕：①开场白（`/images/软件排版.png`）→ ②开屏图（`splash.webp`~`splash4.webp` 随机轮播，`lib/splashPool.ts`）→ ③分步引导（`软件排版上/下.png`，白底图用 `mix-blend-mode: multiply`）→ ④拍照 → ⑤等待（循环 `/splash5.webp`）→ ⑥签文；「再拍三样」直回④。实现：`StoryPrologue` + `AskOracleScreen`。
 
 ## 解读铁律（去心理诊断化 · 烟火小神明 · 三段诗签）

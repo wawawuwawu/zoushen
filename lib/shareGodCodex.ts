@@ -76,8 +76,8 @@ async function renderGodCodexFallbackPng(
   const reminder = stripSectionPrefix(card.reminder);
   const camp = campLabel(card.polarity);
 
-  const bodyFont = "26px ZS Oilprint, PingFang SC, sans-serif";
-  const titleFont = "40px ZS Oilprint, PingFang SC, sans-serif";
+  const bodyFont = "26px Taipei Sans TC, PingFang SC, sans-serif";
+  const titleFont = "40px Taipei Sans TC, PingFang SC, sans-serif";
   ctx.font = bodyFont;
   const pastLines = wrapText(ctx, `前世 · ${past}`, W - pad * 2);
   const dutyLines = wrapText(ctx, `神职 · ${duty}`, W - pad * 2);
@@ -100,7 +100,7 @@ async function renderGodCodexFallbackPng(
   ctx.strokeRect(18, 18, W - 36, H - 36);
 
   ctx.fillStyle = soft;
-  ctx.font = "22px ZS Oilprint, PingFang SC, sans-serif";
+  ctx.font = "22px Taipei Sans TC, PingFang SC, sans-serif";
   ctx.fillText(camp, pad, pad + 28);
 
   ctx.fillStyle = ink;
@@ -131,7 +131,7 @@ async function renderGodCodexFallbackPng(
   }
 
   ctx.fillStyle = soft;
-  ctx.font = "20px ZS Oilprint, PingFang SC, sans-serif";
+  ctx.font = "20px Taipei Sans TC, PingFang SC, sans-serif";
   ctx.fillText("走神 · 出窍识神", pad, H - pad);
 
   const dataUrl = canvas.toDataURL("image/png");

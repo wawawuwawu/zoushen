@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
-/* Tailwind v4：全站默认迫真打字油印體（本地 /fonts/pozhen-oilprint.woff2） */
+/* Tailwind v4：全站默认台北黑体（本地 /fonts/taipei-sans-*.woff2） */
 @theme {
-  --font-sans: "ZS Oilprint", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+  --font-sans: "Taipei Sans TC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
     sans-serif;
-  --font-serif: "ZS Oilprint", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+  --font-serif: "Taipei Sans TC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
     sans-serif;
 }
 
@@ -23,9 +23,10 @@
   --zs-card: #ffffff;
   --zs-card-ink: #1e3a5f;
   --zs-danger: #ff8b7a;
-  /* 全站油印体：标题 / 指引 / 按钮 / 正文统一（变量名保留 zs-font-pixel 兼容旧引用） */
-  --zs-font-pixel: "ZS Oilprint", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
-    sans-serif;
+  /* 全站台北黑体：标题 / 指引 / 按钮 / 正文统一（变量名保留 zs-font-pixel 兼容旧引用） */
+  --zs-font-pixel: "Taipei Sans TC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    system-ui, sans-serif;
+  --zs-font-taipei: var(--zs-font-pixel);
   --zs-font-oilprint: var(--zs-font-pixel);
   --zs-font-kai: var(--zs-font-pixel);
   --zs-font-sans: var(--zs-font-pixel);

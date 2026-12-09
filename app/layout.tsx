@@ -31,11 +31,18 @@ export default function RootLayout({
         <link
           rel="preload"
           as="font"
-          href="/fonts/pozhen-oilprint.woff2"
+          href="/fonts/taipei-sans-regular.woff2"
           type="font/woff2"
           crossOrigin="anonymous"
         />
-        {/* 本地迫真打字油印體 ZS Oilprint（见 public/fonts/zs-fonts.css） */}
+        <link
+          rel="preload"
+          as="font"
+          href="/fonts/taipei-sans-bold.woff2"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        {/* 本地台北黑体 Taipei Sans TC（见 public/fonts/zs-fonts.css） */}
         <link rel="stylesheet" href="/fonts/zs-fonts.css" />
       </head>
       <body className="zs-pixel" suppressHydrationWarning>

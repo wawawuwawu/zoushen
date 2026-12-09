@@ -76,7 +76,7 @@ export async function renderDailyOracleCard(record: DailyOracleRecord) {
   const contentWidth = CSS_WIDTH - PAD_X * 2;
   const paragraphs = splitParagraphs(record.oracle);
   measure.font =
-    "14px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "14px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   const lineHeight = 26;
   const paragraphGap = 12;
   const lineGroups = paragraphs.map((p) => wrapText(measure, p, contentWidth));
@@ -105,7 +105,7 @@ export async function renderDailyOracleCard(record: DailyOracleRecord) {
   ctx.textBaseline = "top";
   ctx.fillStyle = "#B3A594";
   ctx.font =
-    "12px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "12px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(formatDailyDate(record.dateKey), CSS_WIDTH / 2, y);
   y += 28;
 
@@ -113,25 +113,25 @@ export async function renderDailyOracleCard(record: DailyOracleRecord) {
   y += 56;
   ctx.fillStyle = "#8A7D6E";
   ctx.font =
-    "12px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "12px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(relic.name, CSS_WIDTH / 2, y);
   y += 28;
 
   ctx.fillStyle = "#6D6256";
   ctx.font =
-    "700 30px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "700 30px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(record.keyword, CSS_WIDTH / 2, y);
   y += 34;
   ctx.fillStyle = "#B3A594";
   ctx.font =
-    "12px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "12px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(record.deity, CSS_WIDTH / 2, y);
   y += 26;
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#6D6256";
   ctx.font =
-    "14px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "14px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   lineGroups.forEach((lines, index) => {
     for (const line of lines) {
       ctx.fillText(line, PAD_X, y);
@@ -144,7 +144,7 @@ export async function renderDailyOracleCard(record: DailyOracleRecord) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#C2B6A6";
   ctx.font =
-    "10px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "10px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText("走神 · 每日神谕", CSS_WIDTH / 2, y);
 
   const blob = await new Promise<Blob>((resolve, reject) => {

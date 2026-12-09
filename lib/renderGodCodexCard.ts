@@ -286,12 +286,12 @@ export async function renderGodCodexCard(data: GodCodexCardData) {
   ctx.textAlign = "left";
   ctx.fillStyle = colors.date;
   ctx.font =
-    "12px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "12px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(dateLine, PAD_X, cursor);
 
   ctx.textAlign = "right";
   ctx.fillStyle = colors.chip;
-  ctx.font = "12px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+  ctx.font = "12px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(badge, CSS_WIDTH - PAD_X, cursor);
   cursor += 18;
 
@@ -308,7 +308,7 @@ export async function renderGodCodexCard(data: GodCodexCardData) {
   }
   ctx.textAlign = "center";
   ctx.fillStyle = colors.plaqueText;
-  ctx.font = "500 16px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+  ctx.font = "500 16px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(data.god_name, centerX, cursor + 12);
   cursor += plaqueH + 10 + haloPad;
 
@@ -366,8 +366,8 @@ export async function renderGodCodexCard(data: GodCodexCardData) {
   const labelGap = 15.2;
   const colGap = 18; // 左右列距，对应 line-height 1.85
   const labelFont =
-    "700 12px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
-  const bodyFont = "14px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "700 12px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+  const bodyFont = "14px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
 
   // 神职（最左栏，标题在栏右侧）
   drawLabelWash(ctx, dutyLabelX, cursor, dutyLabel.length * labelGap, isWhite);
@@ -416,7 +416,7 @@ export async function renderGodCodexCard(data: GodCodexCardData) {
   ctx.textAlign = "left";
   ctx.fillStyle = colors.footer;
   ctx.font =
-    "10px 'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
+    "10px 'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', sans-serif";
   ctx.fillText(lot, PAD_X, cursor);
 
   const blob = await new Promise<Blob>((resolve, reject) => {

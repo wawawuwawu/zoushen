@@ -27,7 +27,7 @@ const COLORS = {
 } as const;
 
 const FONT =
-  "'ZS Oilprint', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', sans-serif";
+  "'Taipei Sans TC', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', sans-serif";
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -174,11 +174,28 @@ export type RenderedOracleCard = {
 /**
  * 导出海报：对齐签文结果页（蓝底 + 右上签字/竖排副签 + 白卡正文 + 三图）。
  */
+async function ensurePosterFonts() {
+  if (typeof document === "undefined" || !document.fonts?.load) return;
+  try {
+    await Promise.all([
+      document.fonts.load(`12px ${FONT}`),
+      document.fonts.load(`500 55px ${FONT}`),
+      document.fonts.load(`14px ${FONT}`),
+    ]);
+    await document.fonts.ready;
+  } catch {
+    // 缺字回落系统黑体，不阻断导出
+  }
+}
+
 export async function renderOracleCard(
   data: OracleCardData,
 ): Promise<RenderedOracleCard> {
   const imageSources = data.images.slice(0, 3).filter(Boolean);
-  const photos = await Promise.all(imageSources.map((src) => loadImage(src)));
+  const [photos] = await Promise.all([
+    Promise.all(imageSources.map((src) => loadImage(src))),
+    ensurePosterFonts(),
+  ]);
 
   const measure = document.createElement("canvas").getContext("2d");
   if (!measure) throw new Error("当前环境不支持 Canvas");
