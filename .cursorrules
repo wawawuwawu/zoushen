@@ -37,7 +37,7 @@
 9. **存储兼容** — 新签：`detail`=三眼以`\\n\\n`分隔，`oracle`=解读`\\n\\n`问句，`keyword`=签眼，`subtitle`=副签；前端分层渲染须拉开三眼段落间距；历史四层签仍兼容
 10. Prompt 可含 Few-Shot，但须声明：只学结构与锋芒，严禁抄原句/特定意象
 
-- 金句底座：`lib/quotesPool.ts`（每次随机 3–5 条注入 Prompt，化用勿整句复读）
+- 金句底座：`lib/quotesPool.ts`（原库不变；仅注入观物签文 Prompt 作语气参考，化用勿整句复读；不混入小纸条）
 - 天使数字：`lib/angelNumbers.ts`（画面清晰出现 111–999 叠数时作小暗号；无则不强凑）；素描阶段客观记下数字
 实现入口：`lib/divinePrompt.ts`、`lib/doubaoVision.ts`、`app/api/divine/route.ts`、`lib/oracleLayers.ts`、`lib/quotesPool.ts`、`lib/angelNumbers.ts`。
 
@@ -61,7 +61,7 @@
 - 版式：手账小纸条卡 + 横屏照外缘手绘 SVG 纸条框（`heaven-note-photo-wrap`）；压缩保留原比例（`portraitCover: false`）
 - 单张照片 → `/api/heaven-note`；展示加中文双引号；禁爹味与负面贴标签
 - 实现：`components/HeavenNote.tsx`、`lib/heavenNoteStorage.ts`、`app/api/heaven-note/route.ts`、`lib/heavenNotePrompt.ts`
-- 小纸条与主签文共用金句底座 + 天使数字规则；**不得改动** 22 字签眼库（`lib/signCharArcana.ts`）、五段空行排版、divine 接口字段名；签面与用户文案禁写「塔罗」/牌名
+- 金句库（`lib/quotesPool.ts`）原库保留不变：仅作观物签文/文案语气参考，**不注入小纸条**；**不得改动** 22 字签眼库（`lib/signCharArcana.ts`）、五段空行排版、divine 接口字段名；签面与用户文案禁写「塔罗」/牌名
 
 ## 出窍（识神 · 人间烟火神明图鉴）
 

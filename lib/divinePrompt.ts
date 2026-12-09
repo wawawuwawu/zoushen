@@ -31,6 +31,7 @@ export function buildSystemPrompt(
     : `未写具体问题；只从三张照片的主体、色彩、材质与反差出发。`;
 
   const forced = forcedSignChar?.trim().slice(0, 1) || "";
+  // 金句库：仅作签文语气/锋芒参考，化用勿整句复读；不与小纸条混用
   const quotesBlock = buildQuotesInspirationBlock(compact ? 2 : undefined);
   const angelBlock = compact
     ? `【天使数字】画面清晰叠数 111–999 可作轻巧暗号点一下；没有就别硬凑。`
