@@ -2653,6 +2653,135 @@ nextjs-portal {
   background: transparent;
 }
 
+@keyframes heaven-note-drop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px) rotate(-4deg) scale(0.96);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(4px) rotate(1.2deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(-0.6deg) scale(1);
+  }
+}
+
+.heaven-note-modal--drop .heaven-note-modal__panel {
+  animation: heaven-note-drop-in 0.7s ease-out both;
+}
+
+.heaven-note-sealed {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 10.5rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border: 1px solid rgba(180, 150, 110, 0.35);
+  border-radius: 4px 12px 5px 14px / 12px 4px 14px 6px;
+  background:
+    radial-gradient(ellipse at 20% 15%, rgba(255, 255, 255, 0.55), transparent 40%),
+    linear-gradient(152deg, #fffaf0 0%, #f7f0e4 50%, #f3e8d6 100%);
+  box-shadow: 0 10px 28px rgba(70, 58, 42, 0.1);
+  padding: 1.4rem 1rem;
+  font-family: var(--zs-font-pixel);
+}
+
+.heaven-note-sealed__fold {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 28px 28px 0;
+  border-color: transparent #f5a8ab transparent transparent;
+  opacity: 0.85;
+}
+
+.heaven-note-sealed__title {
+  color: #a63425;
+  font-size: 14px;
+  letter-spacing: 0.18em;
+}
+
+.heaven-note-sealed__hint {
+  color: #9a8d7d;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.heaven-note-mini {
+  width: 100%;
+  padding: 1.1rem 1rem 1.15rem;
+  border-radius: 4px 12px 5px 14px / 12px 4px 14px 6px;
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(255, 255, 255, 0.55), transparent 42%),
+    linear-gradient(152deg, #fffaf0 0%, #f7f0e4 48%, #f3e8d6 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.55) inset,
+    0 10px 28px rgba(70, 58, 42, 0.08);
+  font-family: var(--zs-font-pixel);
+  text-align: center;
+}
+
+.heaven-note-mini__brand {
+  margin: 0 0 0.85rem;
+  color: #a63425;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+}
+
+.heaven-note-mini__art {
+  width: 120px;
+  height: 120px;
+  margin: 0 auto 1rem;
+  border: 1px dashed rgba(180, 150, 110, 0.35);
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.heaven-note-mini__img {
+  display: block;
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+}
+
+.heaven-note-mini__line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0 0.2rem;
+  color: #3d342c;
+  font-size: 14px;
+  line-height: 1.65;
+  letter-spacing: 0.04em;
+  text-align: left;
+}
+
+.heaven-note-mini__line + .heaven-note-mini__line {
+  margin-top: 0.7rem;
+}
+
+.heaven-note-mini__tag {
+  flex: 0 0 auto;
+  min-width: 1.5em;
+  color: #a63425;
+  letter-spacing: 0.12em;
+}
+
+.heaven-note-mini__line--ji .heaven-note-mini__tag {
+  color: #4b7aa8;
+}
+
 
 .ask-slot-row {
   flex: 0 0 auto;
