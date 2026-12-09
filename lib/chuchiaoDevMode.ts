@@ -1,5 +1,12 @@
 const STORAGE_KEY = "chuchiao_dev_mode";
 
+/**
+ * 前端「出窍·识神」入口总开关。
+ * false：隐藏 ModeSwitch / 旧签顶栏入口等 UI，不删除组件与接口，便于随时恢复。
+ * 恢复时改回 true 即可。
+ */
+export const CHUCHIAO_UI_ENABLED = false;
+
 /** 本机 / 局域网预览判定（历史兼容；现默认全量开放识神） */
 export function isLocalChuchiaoHost(): boolean {
   if (typeof window === "undefined") return false;

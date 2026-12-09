@@ -66,6 +66,7 @@
 ## 出窍（识神 · 人间烟火神明图鉴）
 
 - 入口文案：**出窍**（旧签页顶栏右侧，`z-index` 高于小纸条悬浮钮）；状态键 `chuchiao` / `chuchiao_dev_mode`
+- **临时隐藏**：`lib/chuchiaoDevMode.ts` 中 `CHUCHIAO_UI_ENABLED=false` 时前端不展示 ModeSwitch / 旧签「出窍」入口；组件与 `/api/recognize-god` 保留，改回 `true` 即可恢复
 - 普通用户：点「出窍」仅见悬念轻弹窗（`ChuchiaoTeaser`），不进功能、不剧透
 - 开发者解锁：`localStorage chuchiao_dev_mode="true"`；URL `?chuchiao=1` / `?dev=1` 开启、`?chuchiao=0` 关闭；悬念弹窗标题连点 5 次切换；解锁后点「出窍」进入完整识神，顶栏 `ModeSwitch`（观物 / 出窍）可切回
 - 完整功能实现：`components/RecognizeGodScreen.tsx`、`components/GodCodexCard.tsx`、`app/api/recognize-god/route.ts`、`lib/recognizeGodPrompt.ts`、`lib/chuchiaoDevMode.ts`
